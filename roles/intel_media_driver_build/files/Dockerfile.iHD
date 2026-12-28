@@ -16,7 +16,7 @@
 # needed exactly once, and a production container should not gain a compiler as a side effect.
 # Everything here is discarded; only the .so is extracted.
 
-FROM ubuntu:24.04 AS build
+FROM ubuntu:26.04 AS build
 
 ARG MEDIA_DRIVER_REF
 ARG GMMLIB_REF
