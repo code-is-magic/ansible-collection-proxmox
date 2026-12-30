@@ -11,6 +11,7 @@
 .devcontainer/Dockerfile
 .devcontainer/devcontainer-lock.json
 .devcontainer/devcontainer.json
+.devcontainer/supervise.sh
 .disclose-allow
 .editorconfig
 .gitattributes
@@ -23,7 +24,8 @@
 .github/rulesets/release-tag-creation.json
 .github/rulesets/tags.json
 .github/workflows/ansible-disclose.yml
-.github/workflows/ansible-release.yml
+.github/workflows/ansible-publish.yml
+.github/workflows/ansible-read.yml
 .github/workflows/ansible.yml
 .github/workflows/core.yml
 .github/workflows/runner-guards.yml
@@ -32,6 +34,7 @@
 .hadolint.yaml
 .pre-commit-config.yaml
 .python-version
+.vscode/settings.json
 AGENTS.md
 CHANGELOG.md
 CLAUDE.md
@@ -41,9 +44,15 @@ README.md
 REPO.md
 _typos.toml
 ansible/.gitignore
+ansible/.python-version
 ansible/PURPOSE.md
 ansible/collection.py
+ansible/collection_source.py
+ansible/collections.lock.json
 ansible/pyproject.toml
+ansible/pyrefly.toml
+ansible/registry.url
+ansible/registry_fetch.py
 ansible/stack.mk
 ansible/uv.lock
 compose.yaml
@@ -51,6 +60,7 @@ configured_roles.txt
 data/PURPOSE.md
 devkit.toml
 docs/PURPOSE.md
+docs/template/README.md
 docs/template/ansible.md
 docs/template/core.md
 docs/template/lifecycles.md
@@ -59,6 +69,8 @@ galaxy.yml
 logs/PURPOSE.md
 make/PURPOSE.md
 make/bridge.mk
+make/core.mk
+make/prek_lint.py
 meta/PURPOSE.md
 meta/runtime.yml
 plugins/PURPOSE.md
@@ -208,6 +220,7 @@ roles/proxmox_guest_host_keys/meta/argument_specs.yml
 roles/proxmox_guest_host_keys/meta/main.yml
 roles/proxmox_guest_host_keys/molecule/default/converge.yml
 roles/proxmox_guest_host_keys/molecule/default/files/pct
+roles/proxmox_guest_host_keys/molecule/default/files/qm
 roles/proxmox_guest_host_keys/molecule/default/molecule.yml
 roles/proxmox_guest_host_keys/molecule/default/refused.yml
 roles/proxmox_guest_host_keys/molecule/default/verify.yml
@@ -320,5 +333,6 @@ tests/unit/test_lxc_config_drift.py
 tests/unit/test_ssh_ed25519_host_key.py
 tools/PURPOSE.md
 tools/dev.py
+tools/editor.py
 typos.base.toml
 zizmor.yml
