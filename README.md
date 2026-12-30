@@ -20,7 +20,7 @@ Roles for running Proxmox VE nodes: LXC and VM guests from templates or cloud im
 | `proxmox_cloud_vm` | Create or converge one cloud-init Proxmox VM from a checksummed image |
 | `proxmox_gpu_passthrough` | Free a GPU from vfio-pci on a Proxmox host so the host driver can bind it |
 | `proxmox_guest_firewall` | Report, preview or apply the Proxmox firewall for a set of guests |
-| `proxmox_guest_host_keys` | Read containers' public SSH host keys through their node, as fingerprints and `known_hosts` lines |
+| `proxmox_guest_host_keys` | Read containers' and VMs' public SSH host keys through their node, as fingerprints and `known_hosts` lines |
 | `proxmox_iso_download` | Download an ISO or disk image from a URL into a Proxmox VE node's local ISO directory, re- downloading when the local copy is older than a set number of days, and set its path and storage volume as facts. |
 | `proxmox_kernel_install` | Install an additional Proxmox kernel series alongside the running one |
 | `proxmox_lxc_docker_fix` | Let Docker run in an unprivileged LXC on PVE 8.x (AppArmor workaround) |
@@ -33,19 +33,54 @@ Roles for running Proxmox VE nodes: LXC and VM guests from templates or cloud im
 
 ## Install
 
+Use ansible-core 2.19 or newer. In the estate, select the approved OpenArtifact
+Galaxy v3 group as the only server. Use read-only access and keep credentials
+out of the project. Run this command once the release is available there.
+
 ```sh
-ansible-galaxy collection install richard_lynch.proxmox
+ansible-galaxy collection install richard_lynch.proxmox:1.4.0
 ```
 
-or pin it in `requirements.yml`:
+To pin the collection in `requirements.yml`, use
 
 ```yaml
 collections:
   - name: richard_lynch.proxmox
-    version: "1.2.0"
+    version: "1.4.0"
 ```
 
-Requires ansible-core >=2.19.0.
+To use public Ansible Galaxy instead, choose it explicitly as the only server.
+Check that the version and all dependencies are available before running the
+same command. Publication to Galaxy can lag behind an internal release.
+Stop on a checksum mismatch.
+
+### Recover from GitHub Releases
+
+From the GitHub release tagged `v1.4.0`, download `richard_lynch-proxmox-1.4.0.tar.gz`
+and `SHA256SUMS` into an empty directory. Use the collection asset, never a source
+archive. Compare the SHA-256 with your independently reviewed release pin.
+The checksum file alone only checks the download.
+
+For a complete offline install, put these dependency archives in the same directory.
+Obtain the original packages from a trusted snapshot and verify every digest against
+`ansible/collections.lock.json` from the reviewed release commit. The lock records
+the versions used for testing. Other versions allowed by `galaxy.yml` may also work.
+With an empty collection path, run
+
+```sh
+sha256sum --check --strict SHA256SUMS &&
+ansible-galaxy collection install --offline -p ./collections \
+  ./richard_lynch-proxmox-1.4.0.tar.gz \
+  ./ansible-posix-2.1.0.tar.gz \
+  ./ansible-utils-6.0.0.tar.gz \
+  ./community-general-13.5.2.tar.gz \
+  ./community-library_inventory_filtering_v1-1.1.5.tar.gz \
+  ./community-proxmox-2.1.0.tar.gz \
+  ./richard_lynch-common-1.2.0.tar.gz &&
+ansible-galaxy collection list -p ./collections
+```
+
+Check every installed name and version before using `./collections`.
 
 ## Development
 
@@ -59,8 +94,32 @@ CI, the disclosure gate and releases are the Ansible stack of
 [template-core](https://github.com/Richard-Lynch/template-core)
 ([docs/template/ansible.md](docs/template/ansible.md)). A release is a merged pull
 request that bumps `version` in `galaxy.yml` and adds the matching
-`CHANGELOG.md` section. `export.manifest` lists every tracked path; update it in
-the same commit as any file added or removed.
+`CHANGELOG.md` section.
+
+On a trusted checkout, `make check` uses OpenArtifact by default. The host
+verifies original dependency archives against `ansible/collections.lock.json`
+before the devcontainer installs them offline. Set `OPENARTIFACT_READ_VAULT` and
+`OPENARTIFACT_READ_ITEM` to the approved 1Password vault and item title.
+Never supply registry credentials to a pull request.
+
+Run `make ansible-prefetch` on the host to check access before the full gate.
+On a cold cache, sign in to the desktop 1Password app and allow its CLI
+integration to read the approved item. A warm cache checks local file hashes
+and can succeed while the registry or desktop session is unavailable.
+See the [shared reader guide](docs/template/ansible.md#a-shared-private-reader).
+
+A separate workflow on the default branch refreshes verified archives after
+each push to that branch, monthly and on request. Same-repository pull requests
+use the artifact matching the exact lock and recheck every archive offline.
+If you change a pinned version, ask a maintainer to refresh the artifact for
+that pull request with `make ansible-refresh PR=<number>` and rerun the check.
+
+To recover from a registry outage, put only the dependency archives listed
+above in `logs/registry-github/` and run `ANSIBLE_LOCK_SOURCE=github make check`.
+This verifies local files and makes no GitHub download. To verify the same
+locked versions and digests from public Galaxy instead, run `ANSIBLE_LOCK_SOURCE=galaxy make check`.
+Neither path is selected automatically. Return to the default with `make check`
+after unsetting `ANSIBLE_LOCK_SOURCE`.
 
 ## Licence
 
