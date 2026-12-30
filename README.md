@@ -99,7 +99,15 @@ request that bumps `version` in `galaxy.yml` and adds the matching
 On a trusted checkout, `make check` uses OpenArtifact by default. The host
 verifies original dependency archives against `ansible/collections.lock.json`
 before the devcontainer installs them offline. Set `OPENARTIFACT_READ_VAULT` and
-`OPENARTIFACT_READ_ITEM` to the approved 1Password vault and item title. Never supply registry credentials to a pull request.
+`OPENARTIFACT_READ_ITEM` to the approved 1Password vault and item title.
+Never supply registry credentials to a pull request.
+
+Run `make ansible-prefetch` on the host to check access before the full gate.
+On a cold cache, sign in to the desktop 1Password app and allow its CLI
+integration to read the approved item. A warm cache checks local file hashes
+and can succeed while the registry or desktop session is unavailable.
+See the [shared reader guide](docs/template/ansible.md#a-shared-private-reader).
+
 A separate workflow on the default branch refreshes verified archives after
 each push to that branch, monthly and on request. Same-repository pull requests
 use the artifact matching the exact lock and recheck every archive offline.
