@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+---
+DOCUMENTATION:
+  name: dpl_lxc_disk
+  short_description: Decide whether a root volume can be grown
+  author: Richard Lynch (@Richard-Lynch)
+  description:
+    - Decide whether a root volume can be grown.
+  options:
+    _input:
+      description: The live rootfs value.
+      type: str
+      required: true
+    storage:
+      description: The declared storage.
+      type: str
+      required: true
+    storage_gb:
+      description: The declared absolute size in GiB.
+      type: int
+      required: true
+EXAMPLES: |
+  - name: Decide without contacting Proxmox
+    ansible.builtin.debug:
+      msg: "{{ rootfs | richard_lynch.proxmox.dpl_lxc_disk('local', 8) }}"
+RETURN:
+  _value:
+    description: The decision state and any refusal message.
+    type: dict

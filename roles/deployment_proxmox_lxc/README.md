@@ -1,13 +1,14 @@
 # deployment_proxmox_lxc
 
-Creates or converges one Proxmox LXC from a declared container dict, starts it,
-and waits until it has an inventory address and answers SSH.
+Creates or converges one Proxmox LXC from a declared container dict and starts it
+(entry point `main`), or removes it after an explicit confirmation (`tasks_from: remove`).
+By default `main` then waits until the guest has an inventory address and answers SSH.
 
 ## Convergence
 
-1. **Read** the container's status and current config (`proxmox_vm_info`,
-   `config: current`).
-2. **Create** it only if it does not exist.
+1. **Read** who holds the vmid (`proxmox_vm_info`, `config: current`), with no
+   filter on node or type, and apply the identity gate below.
+2. **Create** it only if nobody holds the vmid.
 3. **Compare** the declared config with the live one (`tasks/drift.yml`, using
    the `richard_lynch.proxmox.dpl_lxc_config_drift` filter). Only declared keys are compared,
    so PVE's own additions (`hwaddr`, `type=veth`, `digest`, a mount point owned
@@ -29,6 +30,70 @@ every run; a role that trusted it would restart every running guest on every
 converge, and the re-PUT would erase `proxmox_lxc_docker_fix`'s markers, making
 that role reboot the guest again.
 
+## What the role refuses
+
+Every refusal happens before anything is created, changed, started or removed.
+
+- **A vmid held by anything but this guest.** The holder must be an LXC on
+  `proxmox.node` whose name is the declared hostname. A VM, a container on another
+  node or one with another name is refused, and the message names what differs. To
+  rename a guest, set `deployment_proxmox_lxc_rename_from` to its current name for
+  that run. `proxmox_vm_info` returns one holder per vmid, so "more than one holder"
+  is proven on the pure filter only.
+- **A privilege mode that differs.** `deployment_proxmox_lxc_container.unprivileged`
+  defaults to true, and is passed on create. A live guest that differs is refused:
+  Proxmox cannot change it in place. Declare `unprivileged: false` for a guest that
+  is privileged on purpose.
+- **A smaller disk, or another storage.** A larger `storage_gb` grows the root
+  volume through Proxmox's resize call (`lxc_rootfs_resize`), waits for the task and
+  reads the size back; growing needs no restart. `rootfs` is never part of the
+  config update. A live size that cannot be read is refused, never taken as equal.
+
+A token that is scoped to a pool cannot see a guest outside it. Such a holder reads
+as absent; Proxmox itself then refuses the create, and a removal reports "already
+absent" and touches nothing.
+
+## Options added in 1.5.0
+
+- `deployment_proxmox_lxc_container.pool`: the resource pool, on create only. It is
+  not compared and not changed on a guest that exists.
+- `deployment_proxmox_lxc_container.password` and `.user` are optional. Without a
+  password none is sent, and the guest is reached by `public_ssh_key` alone.
+- `proxmox.validate_certs`: passed to every API call when declared; omitted
+  otherwise, which is the modules' own default. `proxmox.password`, `.cluster` and
+  `.is_primary` are accepted and no longer required: no task uses them.
+- `deployment_proxmox_lxc_wait_for_ssh` (default true). With false the role ends when
+  the guest is started: no inventory refresh, no wait for an address, no `setup`, no
+  SSH. For a caller that checks host keys strictly and must read the new guest's key
+  before its first connection. The API tasks can then run on the controller.
+
+## Removing a guest
+
+```yaml
+- ansible.builtin.include_role:
+    name: richard_lynch.proxmox.deployment_proxmox_lxc
+    tasks_from: remove
+  vars:
+    deployment_proxmox_lxc_container: {hostname: web, vmid: "101"}
+    deployment_proxmox_lxc_remove_confirm: "web:101"
+```
+
+The confirmation must be exactly `<hostname>:<vmid>`; anything else fails before any
+API call. The identity gate applies, without the rename allowance. A guest that is
+absent reports so and nothing changes. A match is stopped if it runs (forced: it is
+about to be destroyed) and destroyed with purge. Pass only `hostname` and `vmid` in
+the container dict: the entry point's argument spec takes no other key.
+
+## What the API identity needs
+
+To see the guest among the cluster's resources and read its config; to create, the
+right to allocate a guest (in the pool, if one is declared), space on the storage,
+a read of the template's storage and use of the bridge; to change, the guest's CPU,
+memory, disk, network and option rights; to start, stop and destroy, power
+management and allocation. Proxmox names the missing privilege when it refuses a
+call. A missing template is reported by Proxmox at create. `lxc_rootfs_resize` needs
+`proxmoxer` where the API tasks run, as the `community.proxmox` modules do.
+
 Raw `lxc.*` lines are not this role's concern. The API cannot set them and keeps
 them across updates. `proxmox_lxc_docker_fix` owns the ones it needs.
 
@@ -42,11 +107,17 @@ See [`meta/argument_specs.yml`](meta/argument_specs.yml) (generated from
 `molecule/default/` is offline. It covers the multi-interface netif transform
 and the drift comparison against live-shaped configs: in-sync, reordered tags, a
 bool in a netif string, `onboot` absent, and real changes to tags, description,
-memory, VLAN and disk. Each case checks both the reported drift and whether it
+memory and VLAN, and that a larger disk alone is no drift. Each case checks both the reported drift and whether it
 calls for a restart. The MAC cases run the role's real `tasks/drift.yml`: a
 description-only drift sends no `netif`, and a VLAN change keeps the live
 `hwaddr`. Verify also checks that the update task in `create.yml` takes that
 netif, and runs the filters' stdlib unit tests
 (`tests/unit/test_lxc_config_drift.py` under the collection root). The
+lifecycle cases run the role's decision task files with the read of the guest given
+as a fixture: a match, a wrong type, node and name, a shrink, another storage, a grow,
+a privilege mismatch, and a removal without or with a wrong confirmation. The
+decisions and the resize module have stdlib unit tests
+(`tests/unit/test_lxc_lifecycle.py`, `tests/unit/plugins/modules/`). No create,
+resize or removal is tested against a node. The
 fixed-point proof across both roles is in
 `proxmox_lxc_docker_fix/molecule/default/`.

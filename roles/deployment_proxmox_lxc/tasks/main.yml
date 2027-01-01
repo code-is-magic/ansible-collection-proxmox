@@ -13,6 +13,7 @@
   ansible.builtin.include_tasks: create.yml
 
 - name: Verify the SSH connection work can be established
+  when: deployment_proxmox_lxc_wait_for_ssh | default(true) | bool
   ansible.builtin.include_role:
     name: richard_lynch.common.utils_verify_connection
   vars:

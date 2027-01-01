@@ -25,9 +25,6 @@
       net: >-
         {{ deployment_proxmox_lxc_container_netif
            | richard_lynch.proxmox.dpl_lxc_netif_with_live_hwaddr(deployment_proxmox_lxc__current_config) }}
-      rootfs:
-        storage: "{{ deployment_proxmox_lxc_container.storage }}"
-        size_gb: "{{ deployment_proxmox_lxc_container.storage_gb }}"
 
 - name: Compare it with the live configuration
   ansible.builtin.set_fact:

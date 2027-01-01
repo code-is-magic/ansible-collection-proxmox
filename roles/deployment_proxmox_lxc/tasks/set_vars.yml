@@ -19,6 +19,7 @@
         else deployment_proxmox_lxc_template__default }}
 
 - name: Defaulting deployment_proxmox_lxc_container using defaults in deployment_proxmox_lxc_container__default
+  no_log: true
   ansible.builtin.set_fact:
     deployment_proxmox_lxc_container: >-
       {{ (deployment_proxmox_lxc_container__default

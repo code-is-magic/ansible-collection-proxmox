@@ -1,0 +1,14 @@
+---
+# This file reads only the resource list supplied by the caller.
+- name: Decide whether the VMID belongs to the declared guest
+  ansible.builtin.set_fact:
+    deployment_proxmox_lxc__identity: >-
+      {{ deployment_proxmox_lxc__holders | richard_lynch.proxmox.dpl_lxc_identity(
+           proxmox.node, deployment_proxmox_lxc_container.hostname,
+           (deployment_proxmox_lxc_rename_from | default(none)) if not (deployment_proxmox_lxc__removing | default(false)) else none) }}
+
+- name: Refuse a conflicting VMID holder
+  ansible.builtin.assert:
+    that: deployment_proxmox_lxc__identity.state != 'refuse'
+    fail_msg: "VMID {{ deployment_proxmox_lxc_container.vmid }}: {{ deployment_proxmox_lxc__identity.message }}"
+    quiet: true

@@ -1,0 +1,21 @@
+---
+# No `node` and no `type`: a VM, or a container on another node, that holds the vmid must be SEEN,
+# or it reads as "absent" and the role goes on to create. The module's own no_log keeps the token
+# out of the output; the tasks are not hidden, so that a refused call shows the missing privilege.
+- name: Read every visible holder of the VMID
+  community.general.proxmox_vm_info:
+    api_host: "{{ proxmox.api_host }}"
+    api_user: "{{ proxmox.user }}"
+    api_token_id: "{{ proxmox.api_token_id }}"
+    api_token_secret: "{{ proxmox.api_token_secret }}"
+    validate_certs: "{{ proxmox.validate_certs | default(omit) }}"
+    vmid: "{{ deployment_proxmox_lxc_container.vmid }}"
+    config: current
+  register: deployment_proxmox_lxc__vm_info
+
+- name: Record the visible holders
+  ansible.builtin.set_fact:
+    deployment_proxmox_lxc__holders: "{{ deployment_proxmox_lxc__vm_info.proxmox_vms }}"
+
+- name: Check the identity before changing the guest
+  ansible.builtin.include_tasks: identity.yml

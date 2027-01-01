@@ -1,0 +1,29 @@
+---
+- name: Initialise the lifecycle case
+  ansible.builtin.set_fact:
+    _lifecycle_failure: ''
+
+- name: Run the role's decision task
+  block:
+    - name: Apply the fixture to the role's task
+      ansible.builtin.include_role:
+        name: deployment_proxmox_lxc
+        tasks_from: "{{ _lifecycle_case.task }}"
+      vars:
+        proxmox: {node: node-a}
+        deployment_proxmox_lxc_container: {hostname: web, vmid: 101, storage: local, storage_gb: 8, unprivileged: true}
+        deployment_proxmox_lxc__holders: "{{ _lifecycle_case.holders | default([]) }}"
+        deployment_proxmox_lxc__current_config: "{{ _lifecycle_case.config | default({'rootfs': _lifecycle_case.rootfs | default('local:vol,size=8G')}) }}"
+        deployment_proxmox_lxc_remove_confirm: "{{ _lifecycle_case.confirmation | default(none) }}"
+  rescue:
+    - name: Record the actual refusal
+      ansible.builtin.set_fact:
+        _lifecycle_failure: "{{ ansible_failed_result.msg | default('missing failure message') }}"
+
+- name: Verify the case actually produced its expected outcome
+  ansible.builtin.assert:
+    that:
+      - (_lifecycle_failure == '') if _lifecycle_case.expected == '' else (_lifecycle_case.expected in _lifecycle_failure)
+      - _lifecycle_case.name != 'grow' or (deployment_proxmox_lxc__disk.state == 'grow' and deployment_proxmox_lxc__disk.size == '8G')
+    fail_msg: "{{ _lifecycle_case.name }}: expected {{ _lifecycle_case.expected }}, got {{ _lifecycle_failure }}"
+    quiet: true

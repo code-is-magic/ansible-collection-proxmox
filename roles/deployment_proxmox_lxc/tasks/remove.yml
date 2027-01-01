@@ -1,0 +1,39 @@
+---
+- name: Require confirmation before reading the API
+  ansible.builtin.include_tasks: remove_confirmation.yml
+
+- name: Read the VMID and apply the identity gate
+  ansible.builtin.include_tasks: read_identity.yml
+  vars:
+    deployment_proxmox_lxc__removing: true
+
+- name: Report an absent guest
+  ansible.builtin.debug:
+    msg: "{{ deployment_proxmox_lxc_container.hostname }} is already absent"
+  when: deployment_proxmox_lxc__identity.state == 'absent'
+
+- name: Stop the guest before removal
+  when:
+    - deployment_proxmox_lxc__identity.state == 'match'
+    - (deployment_proxmox_lxc__holders | first).status == 'running'
+  community.general.proxmox:
+    api_host: "{{ proxmox.api_host }}"
+    api_user: "{{ proxmox.user }}"
+    api_token_id: "{{ proxmox.api_token_id }}"
+    api_token_secret: "{{ proxmox.api_token_secret }}"
+    validate_certs: "{{ proxmox.validate_certs | default(omit) }}"
+    vmid: "{{ deployment_proxmox_lxc_container.vmid }}"
+    state: stopped
+    force: true
+
+- name: Destroy the confirmed guest
+  when: deployment_proxmox_lxc__identity.state == 'match'
+  community.general.proxmox:
+    api_host: "{{ proxmox.api_host }}"
+    api_user: "{{ proxmox.user }}"
+    api_token_id: "{{ proxmox.api_token_id }}"
+    api_token_secret: "{{ proxmox.api_token_secret }}"
+    validate_certs: "{{ proxmox.validate_certs | default(omit) }}"
+    vmid: "{{ deployment_proxmox_lxc_container.vmid }}"
+    state: absent
+    purge: true
