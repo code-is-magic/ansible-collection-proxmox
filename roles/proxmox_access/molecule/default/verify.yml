@@ -1,0 +1,421 @@
+---
+- name: Verify offline state
+  hosts: localhost
+  gather_facts: false
+  environment:
+    PATH: "{{ _scratch }}/bin:{{ lookup('ansible.builtin.env', 'PATH') }}"
+    ACCESS_SCRATCH: "{{ _scratch }}"
+  vars:
+    _scratch: /tmp/molecule-proxmox-access
+  tasks:
+    - name: Read cluster state
+      ansible.builtin.slurp:
+        src: "{{ _scratch }}/state.json"
+      register: _state_file
+
+    - name: Read calls
+      ansible.builtin.slurp:
+        src: "{{ _scratch }}/calls"
+      register: _calls_file
+
+    - name: Read saved secret
+      ansible.builtin.slurp:
+        src: "{{ _scratch }}/svc-example@pve!example"
+      register: _secret_file
+      no_log: true
+
+    - name: Assert state and calls
+      ansible.builtin.assert:
+        that:
+          - (_state_file.content | b64decode | from_json).pools | length == 1
+          - (_state_file.content | b64decode | from_json).roles | length == 4
+          - (_state_file.content | b64decode | from_json).users | length == 1
+          - (_state_file.content | b64decode | from_json).acls | length == 3
+          - "((_state_file.content | b64decode | from_json).pools | map(attribute='poolid') | list) == ['example-pool']"
+          - "((_state_file.content | b64decode | from_json).roles | map(attribute='roleid') | sort | list) == ['Administrator', 'ExampleGuests', 'ExampleStorage', 'PVEAuditor']"
+          - "((_state_file.content | b64decode | from_json).users | map(attribute='userid') | list) == ['svc-example@pve']"
+          - "(_state_file.content | b64decode | from_json).tokens == {'svc-example@pve': [{'tokenid': 'example', 'privsep': 0}]}"
+          - (_secret_file.content | b64decode) == 'made-up-secret-0000-example'
+          - "'remove' not in (_calls_file.content | b64decode)"
+          - "'delete' not in (_calls_file.content | b64decode)"
+      no_log: true
+
+    - name: Exercise refusals and cleanup
+      ansible.builtin.include_tasks: refused.yml
+      loop:
+        - message: exists but its secret is not saved
+          check: check-false.yml
+          tokens: [{user: svc-example@pve, name: example, privsep: false}]
+        - message: remove or rename the saved one first
+          check: check-true.yml
+          tokens: [{user: svc-example@pve, name: absent}]
+        - message: privsep differs
+          tokens: [{user: svc-example@pve, name: example, privsep: true}]
+        - message: built-in role
+          roles: [{name: PVEAuditor, privileges: [VM.Audit]}]
+        - message: The token was removed
+          check: check-false.yml
+          save: save-fail.yml
+          tokens: [{user: svc-example@pve, name: newtoken}]
+        - message: The token was removed
+          check: check-false.yml
+          save: save-noop.yml
+          tokens: [{user: svc-example@pve, name: newtoken}]
+        - message: The token was removed
+          mode: invalid-json
+          check: check-false.yml
+          tokens: [{user: svc-example@pve, name: newtoken}]
+        - message: must be removed by hand
+          mode: remove-fail
+          remove_fails: true
+          check: check-false.yml
+          save: save-fail.yml
+          tokens: [{user: svc-example@pve, name: newtoken}]
+        - message: simulated creation failure
+          mode: create-fail
+          check: check-false.yml
+          tokens: [{user: svc-example@pve, name: newtoken}]
+        # Each of the next three would fail halfway on a real node; here it is refused first, so the
+        # pool declared beside it is never made.
+        - message: unknown group missing-group
+          pools: [{name: never-made}]
+          acls: [{path: /pool/example-pool, role: ExampleGuests, type: group, subject: missing-group}]
+        - message: which no role of this cluster holds
+          pools: [{name: never-made}]
+          roles: [{name: ExampleOther, privileges: [VM.NotKnownHere]}]
+        - message: true or false
+          check: check-then-fail.yml
+          pools: [{name: never-made}]
+          tokens: [{user: svc-example@pve, name: newtoken}]
+        - message: has invalid path
+          pools: [{name: never-made}]
+          acls: [{path: /vms/not-a-vmid, role: ExampleGuests, type: user, subject: svc-example@pve}]
+        - message: it may import, but not include
+          check: check-false.yml
+          save: save-includes.yml
+          pools: [{name: never-made}]
+          tokens: [{user: svc-example@pve, name: newtoken}]
+        - message: The token was removed
+          check: check-after-save-other.yml
+          tokens: [{user: svc-example@pve, name: aftersave}]
+          saved_file: svc-example@pve!aftersave
+        - message: The token was removed
+          check: check-false.yml
+          save: save-unreachable.yml
+          tokens: [{user: svc-example@pve, name: newtoken}]
+        - message: The token was removed
+          check: check-unreachable-after-save.yml
+          tokens: [{user: svc-example@pve, name: aftersave}]
+          saved_file: svc-example@pve!aftersave
+        - message: unknown realm elsewhere
+          pools: [{name: never-made}]
+          users: [{name: svc-example@elsewhere}]
+        - message: true or false
+          check: check-other.yml
+          pools: [{name: never-made}]
+          tokens: [{user: svc-example@pve, name: newtoken}]
+      loop_control:
+        loop_var: _case
+        label: "{{ _case.message }}"
+
+    # Save tasks that Ansible cannot load end the whole play (no rescue catches that), so this case
+    # is a play of its own. It must end before the token, or the pool beside it, is made.
+    - name: Run a declaration whose save tasks cannot be loaded
+      ansible.builtin.command:
+        argv:
+          - ansible-playbook
+          - "{{ playbook_dir }}/broken_save.yml"
+          - -e
+          - "_scratch={{ _scratch }}"
+      register: _broken_run
+      changed_when: false
+      failed_when: false # the next task judges it
+
+    - name: Read state after that run
+      ansible.builtin.slurp:
+        src: "{{ _scratch }}/state.json"
+      register: _broken_state
+
+    - name: Assert it stopped before anything was changed
+      ansible.builtin.assert:
+        that:
+          - _broken_run.rc != 0
+          - "'conflicting action statements' in (_broken_run.stdout ~ _broken_run.stderr)"
+          - (_state_file.content | b64decode | from_json) == (_broken_state.content | b64decode | from_json)
+
+    # The same failure as one of the cases above, as a play of its own so that everything it
+    # prints at -vvv can be searched for the secret.
+    - name: Run a declaration whose save tasks fail, with verbose output captured
+      ansible.builtin.command:
+        argv:
+          - ansible-playbook
+          - -vvv
+          - "{{ playbook_dir }}/failed_save.yml"
+          - -e
+          - "_scratch={{ _scratch }}"
+      register: _failed_run
+      changed_when: false
+      failed_when: false # the next task judges it
+      no_log: true
+
+    - name: Read state after that run
+      ansible.builtin.slurp:
+        src: "{{ _scratch }}/state.json"
+      register: _failed_state
+
+    - name: Read the calls after that run
+      ansible.builtin.slurp:
+        src: "{{ _scratch }}/calls"
+      register: _failed_calls
+
+    - name: Assert it removed the token, changed nothing else and printed no secret
+      ansible.builtin.assert:
+        that:
+          - _failed_run.rc != 0
+          - "'The token was removed' in _failed_run.stdout ~ _failed_run.stderr"
+          - "'made-up-secret-0000-' not in _failed_run.stdout ~ _failed_run.stderr"
+          - (_state_file.content | b64decode | from_json) == (_failed_state.content | b64decode | from_json)
+      no_log: true
+
+    # Ansible's debug mode prints what commands answer, whatever no_log says, so a declaration with
+    # a token is refused in it before anything is asked or made. The same play as above.
+    - name: Run a declaration with a new token in Ansible's debug mode
+      ansible.builtin.command:
+        argv:
+          - ansible-playbook
+          - "{{ playbook_dir }}/failed_save.yml"
+          - -e
+          - "_scratch={{ _scratch }}"
+      environment:
+        ANSIBLE_DEBUG: "true"
+      register: _debug_run
+      changed_when: false
+      failed_when: false # the next task judges it
+      no_log: true
+
+    - name: Read state after that run
+      ansible.builtin.slurp:
+        src: "{{ _scratch }}/state.json"
+      register: _debug_state
+
+    - name: Read the calls after that run
+      ansible.builtin.slurp:
+        src: "{{ _scratch }}/calls"
+      register: _debug_calls
+
+    - name: Assert it was refused before any token was made
+      ansible.builtin.assert:
+        that:
+          - _debug_run.rc != 0
+          - "'tokens are not handled in it' in _debug_run.stdout ~ _debug_run.stderr"
+          - "'made-up-secret-0000-' not in _debug_run.stdout ~ _debug_run.stderr"
+          - (_state_file.content | b64decode | from_json) == (_debug_state.content | b64decode | from_json)
+          - _debug_calls.content == _failed_calls.content
+      no_log: true
+
+    # Check mode set on the include, not on the command line: a new token is reported and nothing
+    # is made, saved or removed.
+    - name: Preview a new token
+      ansible.builtin.include_role:
+        name: proxmox_access
+        apply:
+          check_mode: true
+      vars:
+        proxmox_access_pools: []
+        proxmox_access_roles: []
+        proxmox_access_users: []
+        proxmox_access_tokens: [{user: svc-example@pve, name: previewed}]
+        proxmox_access_acls: []
+        proxmox_access_secret_check_tasks: "{{ playbook_dir }}/files/check.yml"
+        proxmox_access_secret_save_tasks: "{{ playbook_dir }}/files/save.yml"
+
+    - name: Read state and the stand-in store after that preview
+      ansible.builtin.slurp:
+        src: "{{ _scratch }}/state.json"
+      register: _token_preview_state
+
+    - name: Look for a saved secret of the previewed token
+      ansible.builtin.stat:
+        path: "{{ _scratch }}/svc-example@pve!previewed"
+      register: _token_preview_saved
+
+    - name: Assert the preview made and saved nothing
+      ansible.builtin.assert:
+        that:
+          - (_state_file.content | b64decode | from_json) == (_token_preview_state.content | b64decode | from_json)
+          - not _token_preview_saved.stat.exists
+          - proxmox_access_changes | length == 1
+
+    - name: Preview a new pool
+      ansible.builtin.include_role:
+        name: proxmox_access
+        apply:
+          check_mode: true
+      vars:
+        proxmox_access_pools: [{name: example-preview}]
+        proxmox_access_roles: []
+        proxmox_access_users: []
+        proxmox_access_tokens: []
+        proxmox_access_acls: []
+
+    - name: Read state after preview
+      ansible.builtin.slurp:
+        src: "{{ _scratch }}/state.json"
+      register: _preview_state
+
+    - name: Assert preview changed no cluster state
+      ansible.builtin.assert:
+        that:
+          - (_state_file.content | b64decode | from_json) == (_preview_state.content | b64decode | from_json)
+          - proxmox_access_changes | length == 1
+
+    - name: Add undeclared resources to the fixture
+      ansible.builtin.set_fact:
+        _extended_state: >-
+          {{ (_state_file.content | b64decode | from_json) | combine({
+            'pools': (_state_file.content | b64decode | from_json).pools + [{'poolid': 'extra-pool'}],
+            'roles': (_state_file.content | b64decode | from_json).roles + [{'roleid': 'ExtraRole', 'privs': 'VM.Audit'}],
+            'users': (_state_file.content | b64decode | from_json).users + [{'userid': 'extra@pve'}],
+            'tokens': (_state_file.content | b64decode | from_json).tokens | combine({'extra@pve': [{'tokenid': 'extra', 'privsep': 1}]}),
+            'acls': (_state_file.content | b64decode | from_json).acls + [{'path': '/', 'roleid': 'ExtraRole', 'type': 'user', 'ugid': 'extra@pve', 'propagate': 1}]
+          }) }}
+
+    - name: Write fixture state
+      ansible.builtin.copy:
+        content: "{{ _extended_state | to_json }}"
+        dest: "{{ _scratch }}/state.json"
+        mode: '0600'
+
+    - name: Change one declared role
+      ansible.builtin.include_role:
+        name: proxmox_access
+      vars:
+        proxmox_access_pools: []
+        proxmox_access_roles:
+          - {name: ExampleGuests, privileges: [VM.Audit, VM.PowerMgmt]}
+        proxmox_access_users: []
+        proxmox_access_tokens: []
+        proxmox_access_acls: []
+
+    - name: Read state after changing the role
+      ansible.builtin.slurp:
+        src: "{{ _scratch }}/state.json"
+      register: _changed_state
+
+    - name: Assert only that role changed
+      ansible.builtin.assert:
+        that:
+          - "(_changed_state.content | b64decode | from_json).pools == _extended_state.pools"
+          - "(_changed_state.content | b64decode | from_json).users == _extended_state.users"
+          - "(_changed_state.content | b64decode | from_json).tokens == _extended_state.tokens"
+          - "(_changed_state.content | b64decode | from_json).acls == _extended_state.acls"
+          - "((_changed_state.content | b64decode | from_json).roles | selectattr('roleid', 'equalto', 'ExtraRole') | list) == (_extended_state.roles | selectattr('roleid', 'equalto', 'ExtraRole') | list)"
+          - "((_changed_state.content | b64decode | from_json).roles | selectattr('roleid', 'equalto', 'ExampleGuests') | first).privs == 'VM.Audit,VM.PowerMgmt'"
+
+    # Save tasks may fail inside, rescue that themselves and then save. What Ansible keeps of the
+    # failed task must not leave the role, because it may hold the secret.
+    - name: Make a token whose save tasks fail once with the secret, then save
+      ansible.builtin.include_role:
+        name: proxmox_access
+      vars:
+        proxmox_access_pools: []
+        proxmox_access_roles: []
+        proxmox_access_users: []
+        proxmox_access_tokens: [{user: svc-example@pve, name: rescued}]
+        proxmox_access_acls: []
+        proxmox_access_secret_check_tasks: "{{ playbook_dir }}/files/check.yml"
+        proxmox_access_secret_save_tasks: "{{ playbook_dir }}/files/save-rescues.yml"
+
+    # The node's shell variables are not the caller's: a "$" or "~" in a comment stays as written.
+    - name: Make a pool whose comment holds a dollar sign and a tilde
+      ansible.builtin.include_role:
+        name: proxmox_access
+      vars:
+        proxmox_access_pools: [{name: example-literal, comment: "$HOME and ~ as written"}]
+        proxmox_access_roles: []
+        proxmox_access_users: []
+        proxmox_access_tokens: []
+        proxmox_access_acls: []
+
+    - name: Read state after that
+      ansible.builtin.slurp:
+        src: "{{ _scratch }}/state.json"
+      register: _literal_state
+
+    - name: Assert the comment was kept as written
+      ansible.builtin.assert:
+        that:
+          - "((_literal_state.content | b64decode | from_json).pools | selectattr('poolid', 'equalto', 'example-literal') | first).comment == '$HOME and ~ as written'"
+
+    - name: Make a token whose save tasks import another file
+      ansible.builtin.include_role:
+        name: proxmox_access
+      vars:
+        proxmox_access_pools: []
+        proxmox_access_roles: []
+        proxmox_access_users: []
+        proxmox_access_tokens: [{user: svc-example@pve, name: imported}]
+        proxmox_access_acls: []
+        proxmox_access_secret_check_tasks: "{{ playbook_dir }}/files/check.yml"
+        proxmox_access_secret_save_tasks: "{{ playbook_dir }}/files/save-imports.yml"
+
+    - name: Require that the imported save tasks saved it
+      ansible.builtin.stat:
+        path: "{{ _scratch }}/svc-example@pve!imported"
+      register: _imported_secret
+      failed_when: not _imported_secret.stat.exists
+
+    - name: Read that token's saved secret
+      ansible.builtin.slurp:
+        src: "{{ _scratch }}/svc-example@pve!rescued"
+      register: _rescued_secret
+      no_log: true
+
+    - name: Assert the secret was saved and nothing of the failed task is kept
+      ansible.builtin.assert:
+        that:
+          - "'made-up-secret-0000-' in (_rescued_secret.content | b64decode)"
+          - "'made-up-secret-0000-' not in (ansible_failed_result | default({}) | string)"
+          - "'made-up-secret-0000-' not in (ansible_failed_task | default({}) | string)"
+          - proxmox_access_secret_saved | default(none) is none
+          - (_proxmox_access_create | default({})) == {}
+      no_log: true
+
+    - name: Start a fresh output-capture fixture
+      ansible.builtin.file:
+        path: /tmp/molecule-proxmox-access-output
+        state: absent
+
+    - name: Run a fresh converge with verbose output captured
+      ansible.builtin.command:
+        argv:
+          - ansible-playbook
+          - -vvv
+          - "{{ playbook_dir }}/converge.yml"
+          - -e
+          - _scratch=/tmp/molecule-proxmox-access-output
+      register: _verbose_run
+      changed_when: true
+      no_log: true
+
+    - name: Save the captured output
+      ansible.builtin.copy:
+        content: "{{ _verbose_run.stdout }}"
+        dest: /tmp/molecule-proxmox-access-output/output.txt
+        mode: '0600'
+      no_log: true
+      diff: false
+
+    - name: Read the fresh saved secret
+      ansible.builtin.slurp:
+        src: /tmp/molecule-proxmox-access-output/svc-example@pve!example
+      register: _fresh_secret
+      no_log: true
+
+    - name: Assert the secret is absent from verbose output
+      ansible.builtin.assert:
+        that:
+          - "'made-up-secret-0000-' not in _verbose_run.stdout"
+          - "'made-up-secret-0000-' not in _verbose_run.stderr"
+          - "'made-up-secret-0000-' in (_fresh_secret.content | b64decode)"
+      no_log: true

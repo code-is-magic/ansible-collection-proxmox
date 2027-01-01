@@ -1,0 +1,20 @@
+# Run by verify.yml as a play of its own: the caller's save tasks cannot be loaded.
+---
+- name: Declare a new token whose save tasks cannot be loaded
+  hosts: localhost
+  gather_facts: false
+  environment:
+    PATH: "{{ _scratch }}/bin:{{ lookup('ansible.builtin.env', 'PATH') }}"
+    ACCESS_SCRATCH: "{{ _scratch }}"
+  vars:
+    _scratch: /tmp/molecule-proxmox-access
+    proxmox_access_secret_check_tasks: "{{ playbook_dir }}/files/check-false.yml"
+    proxmox_access_secret_save_tasks: "{{ playbook_dir }}/files/save-broken.yml"
+    proxmox_access_pools:
+      - {name: never-made}
+    proxmox_access_tokens:
+      - {user: svc-example@pve, name: newtoken}
+  tasks:
+    - name: Converge access
+      ansible.builtin.include_role:
+        name: proxmox_access

@@ -1,0 +1,11 @@
+---
+- name: Check whether the secret exists
+  ansible.builtin.stat:
+    path: "{{ _scratch }}/{{ proxmox_access_token_id }}"
+  register: _secret_file
+  delegate_to: localhost
+  become: false
+
+- name: Return whether the secret exists
+  ansible.builtin.set_fact:
+    proxmox_access_secret_saved: "{{ _secret_file.stat.exists }}"

@@ -1,0 +1,100 @@
+---
+# Read, ask, plan, refuse, and only then write.
+
+# In Ansible's debug mode (ANSIBLE_DEBUG, or debug in ansible.cfg) the controller prints what every
+# command answered, before no_log is looked at: a new token's secret would be printed. So nothing
+# about tokens is done in that mode: no question to the caller's tasks, no write.
+- name: Refuse to handle tokens in Ansible's debug mode
+  ansible.builtin.fail:
+    msg: >-
+      Ansible's debug mode is on (ANSIBLE_DEBUG or debug in ansible.cfg). It prints what commands
+      answer, a new token's secret too, so tokens are not handled in it. Turn it off and run again.
+  when:
+    - _proxmox_access_declared.tokens | length > 0
+    - lookup('ansible.builtin.config', 'DEFAULT_DEBUG') | bool
+
+- name: Read cluster access state
+  ansible.builtin.command:
+    expand_argument_vars: false # a "$" or "~" in a declared value is kept as written
+    argv: [pvesh, get, "{{ item }}", --output-format, json]
+  loop: [/pools, /access/roles, /access/users, /access/acl, /access/groups, /access/domains]
+  register: _proxmox_access_reads
+  changed_when: false
+  check_mode: false
+
+- name: Initialise token state
+  ansible.builtin.set_fact:
+    _proxmox_access_live:
+      pools: "{{ _proxmox_access_reads.results[0].stdout | from_json }}"
+      roles: "{{ _proxmox_access_reads.results[1].stdout | from_json }}"
+      users: "{{ _proxmox_access_reads.results[2].stdout | from_json }}"
+      acls: "{{ _proxmox_access_reads.results[3].stdout | from_json }}"
+      groups: "{{ _proxmox_access_reads.results[4].stdout | from_json }}"
+      realms: "{{ _proxmox_access_reads.results[5].stdout | from_json }}"
+      tokens: {}
+      saved: {}
+
+- name: List tokens for existing declared users
+  ansible.builtin.command:
+    expand_argument_vars: false # a "$" or "~" in a declared value is kept as written
+    argv: [pveum, user, token, list, "{{ item }}", --output-format, json]
+  loop: "{{ _proxmox_access_declared | richard_lynch.proxmox.proxmox_access_token_users }}"
+  when: item in (_proxmox_access_live.users | map(attribute='userid') | list)
+  register: _proxmox_access_token_reads
+  changed_when: false
+  check_mode: false
+
+- name: Collect token lists
+  ansible.builtin.set_fact:
+    _proxmox_access_live: "{{ _proxmox_access_live | combine({'tokens': _proxmox_access_live.tokens | combine({item.item: item.stdout | from_json})}) }}"
+  loop: "{{ _proxmox_access_token_reads.results }}"
+  when: item is not skipped
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: Check every declared secret
+  ansible.builtin.include_tasks: _check_saved.yml
+  loop: "{{ _proxmox_access_declared | richard_lynch.proxmox.proxmox_access_safe_tokens }}"
+  loop_control:
+    loop_var: _proxmox_access_token
+    label: "{{ _proxmox_access_token.user }}!{{ _proxmox_access_token.name }}"
+
+- name: Plan all changes
+  ansible.builtin.set_fact:
+    _proxmox_access_plan: "{{ _proxmox_access_declared | richard_lynch.proxmox.proxmox_access_plan(_proxmox_access_live) }}"
+
+- name: Refuse unsafe plans before making changes
+  ansible.builtin.fail:
+    msg: "{{ _proxmox_access_plan.refusals | join('\n') }}"
+  when: _proxmox_access_plan.refusals | length > 0
+
+# A tasks file that Ansible cannot load fails where it is included, and a failure to load is not
+# caught by a rescue. Were that to happen after a token is made, the token would stay without a
+# saved secret. So the caller's save tasks are loaded once here, with every task skipped, before
+# anything is changed: a file that cannot be loaded stops the run now. What the save tasks import
+# is loaded with them; what they include would not be, so a save file that includes is refused.
+- name: Refuse save tasks that include other files or roles
+  ansible.builtin.fail:
+    msg: "{{ proxmox_access_secret_save_tasks | richard_lynch.proxmox.proxmox_access_save_tasks_refusals | join('\n') }}"
+  when:
+    - _proxmox_access_declared.tokens | length > 0
+    - proxmox_access_secret_save_tasks | richard_lynch.proxmox.proxmox_access_save_tasks_refusals | length > 0
+
+- name: Load the caller's save tasks without running any of them
+  ansible.builtin.include_tasks:
+    file: "{{ proxmox_access_secret_save_tasks }}"
+    apply:
+      when: false
+      no_log: true # as when they run for real
+  when: _proxmox_access_plan.actions | selectattr('kind', 'equalto', 'token') | list | length > 0
+
+- name: Apply planned changes
+  ansible.builtin.include_tasks: _apply.yml
+  loop: "{{ _proxmox_access_plan.actions }}"
+  loop_control:
+    loop_var: _proxmox_access_action
+    label: "{{ _proxmox_access_action.kind }} {{ _proxmox_access_action.name | default(_proxmox_access_action.path | default('')) }}"
+
+- name: Record planned changes
+  ansible.builtin.set_fact:
+    proxmox_access_changes: "{{ _proxmox_access_plan.actions }}"

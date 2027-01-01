@@ -1,0 +1,4 @@
+---
+# Save tasks that import another file: accepted, because that file is loaded with this one.
+- name: Save through another file
+  ansible.builtin.import_tasks: save.yml

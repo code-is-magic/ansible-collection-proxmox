@@ -1,0 +1,64 @@
+---
+- name: Read the original cluster state
+  ansible.builtin.slurp:
+    src: "{{ _scratch }}/state.json"
+  register: _before
+
+- name: Initialise the refusal result
+  ansible.builtin.set_fact:
+    _refusal: ''
+
+- name: Try an unsafe declaration
+  block:
+    - name: Run the role for this case
+      ansible.builtin.include_role:
+        name: proxmox_access
+        apply:
+          environment:
+            ACCESS_MODE: "{{ _case.mode | default('') }}"
+      vars:
+        proxmox_access_pools: "{{ _case.pools | default([]) }}"
+        proxmox_access_roles: "{{ _case.roles | default([]) }}"
+        proxmox_access_users: "{{ _case.users | default([]) }}"
+        proxmox_access_tokens: "{{ _case.tokens | default([]) }}"
+        proxmox_access_acls: "{{ _case.acls | default([]) }}"
+        proxmox_access_secret_check_tasks: "{{ playbook_dir }}/files/{{ _case.check | default('check.yml') }}"
+        proxmox_access_secret_save_tasks: "{{ playbook_dir }}/files/{{ _case.save | default('save.yml') }}"
+  rescue:
+    - name: Capture the failure without secret data
+      ansible.builtin.set_fact:
+        _refusal: "{{ ansible_failed_result.msg | default('') }}"
+
+- name: Read the resulting cluster state
+  ansible.builtin.slurp:
+    src: "{{ _scratch }}/state.json"
+  register: _after
+
+- name: Assert refusal and unchanged cluster
+  ansible.builtin.assert:
+    that:
+      - _case.message in _refusal
+      - (_case.remove_fails | default(false)) or ((_before.content | b64decode | from_json) == (_after.content | b64decode | from_json))
+      - not (_case.remove_fails | default(false)) or (((_after.content | b64decode | from_json).tokens['svc-example@pve'] | selectattr('tokenid', 'equalto', 'newtoken') | list | length) == 1)
+    fail_msg: "{{ _case.message }}: {{ _refusal }}"
+
+- name: Assert the role kept neither the caller's answer nor the answer that held the secret
+  ansible.builtin.assert:
+    that:
+      - proxmox_access_secret_saved | default(none) is none
+      - (_proxmox_access_create | default({})) == {}
+      - "'made-up-secret-0000-' not in (ansible_failed_result | default({}) | string)"
+      - "'made-up-secret-0000-' not in (ansible_failed_task | default({}) | string)"
+
+- name: Remove what a save that was then refused left in the stand-in store
+  ansible.builtin.file:
+    path: "{{ _scratch }}/{{ _case.saved_file }}"
+    state: absent
+  when: _case.saved_file is defined
+
+- name: Restore the fixture after a simulated cleanup failure
+  ansible.builtin.copy:
+    content: "{{ _before.content | b64decode }}"
+    dest: "{{ _scratch }}/state.json"
+    mode: '0600'
+  when: _case.remove_fails | default(false)

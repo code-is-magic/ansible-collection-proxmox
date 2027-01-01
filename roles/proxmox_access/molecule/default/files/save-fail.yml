@@ -1,0 +1,4 @@
+---
+- name: Simulate a failed save
+  ansible.builtin.fail:
+    msg: Simulated failure.

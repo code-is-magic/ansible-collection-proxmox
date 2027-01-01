@@ -1,0 +1,136 @@
+---
+# One new token. Proxmox prints its secret once, here, so the secret is saved through the caller's
+# tasks and read back before this file returns. If that fails in any way the token made a moment
+# ago is removed again: nobody holds its secret, so nobody can use it. Nothing else is ever removed.
+#
+# The secret lives only in the registered result of the create, which is cleared at the end, and in
+# the variable given to the caller's save tasks. It is never a fact, a message or an argument.
+
+- name: Create the token
+  ansible.builtin.command:
+    expand_argument_vars: false # a "$" or "~" in a declared value is kept as written
+    argv:
+      - pveum
+      - user
+      - token
+      - add
+      - "{{ _proxmox_access_action.user }}"
+      - "{{ _proxmox_access_action.name }}"
+      - --privsep
+      - "{{ _proxmox_access_action.privsep | int | string }}"
+      - --output-format
+      - json
+  register: _proxmox_access_create
+  changed_when: _proxmox_access_create.rc == 0
+  failed_when: false # the next task reports stderr; stdout is the secret and is never shown
+  no_log: true # stdout is the new token's secret
+
+- name: Stop when the token could not be created (nothing was made, nothing is removed)
+  when: _proxmox_access_create.rc != 0
+  block:
+    - name: Stop, with what Proxmox said on stderr
+      ansible.builtin.fail:
+        msg: >-
+          Token {{ _proxmox_access_action.user }}!{{ _proxmox_access_action.name }} could not be created
+          (rc {{ _proxmox_access_create.rc }}): {{ _proxmox_access_create.stderr | default('') }}
+  always:
+    - name: Forget the answer of the failed create
+      ansible.builtin.set_fact:
+        _proxmox_access_create: {}
+      no_log: true # its stdout is never shown
+
+- name: Start with no failed save
+  ansible.builtin.set_fact:
+    _proxmox_access_save_failed: false
+
+# In check mode the create above is skipped by Ansible itself (also when check mode was set on the
+# role's include and not on the command line): nothing was made, so nothing is saved or removed.
+- name: Save the new secret and read it back, or remove the new token
+  when: _proxmox_access_create is not skipped
+  vars:
+    proxmox_access_token_id: "{{ _proxmox_access_action.user }}!{{ _proxmox_access_action.name }}"
+  block:
+    - name: Require that Proxmox answered with a secret
+      ansible.builtin.assert:
+        that:
+          - (_proxmox_access_create.stdout | from_json).value is string
+          - (_proxmox_access_create.stdout | from_json).value | length > 0
+        quiet: true
+      no_log: true # the condition reads the secret
+
+    - name: Save the new secret through the caller's tasks
+      ansible.builtin.include_tasks:
+        file: "{{ proxmox_access_secret_save_tasks }}"
+        apply:
+          no_log: true # every task of the caller's file holds the secret
+          # A host that cannot be reached ends the play with neither rescue nor always. Ignored,
+          # the run goes on to the check below, which then says no, and the token is removed.
+          ignore_unreachable: true
+      vars:
+        proxmox_access_token_secret: "{{ (_proxmox_access_create.stdout | from_json).value }}"
+      no_log: true # the include's own variables hold the secret
+
+    - name: Ask the caller whether the secret is saved now
+      ansible.builtin.include_tasks: _check_saved.yml
+      vars:
+        _proxmox_access_token:
+          user: "{{ _proxmox_access_action.user }}"
+          name: "{{ _proxmox_access_action.name }}"
+
+    - name: Require that the secret is saved
+      ansible.builtin.assert:
+        that:
+          - _proxmox_access_saved_answer is sameas true
+        quiet: true
+        fail_msg: The caller's check does not say that the new token's secret is saved.
+  rescue:
+    - name: Remember that saving failed
+      ansible.builtin.set_fact:
+        _proxmox_access_save_failed: true
+
+    - name: Remove the token made a moment ago, whose secret was not saved
+      ansible.builtin.command:
+        expand_argument_vars: false # a "$" or "~" in a declared value is kept as written
+        argv:
+          - pveum
+          - user
+          - token
+          - remove
+          - "{{ _proxmox_access_action.user }}"
+          - "{{ _proxmox_access_action.name }}"
+      register: _proxmox_access_remove
+      changed_when: _proxmox_access_remove.rc | default(1) == 0
+      failed_when: false # the last task here says which of the two ends this is
+      # A node lost at this moment would end the play here, before the secret is forgotten and
+      # before anyone is told that the token is left. Ignored, it counts as a removal that failed.
+      ignore_unreachable: true
+
+    # Ansible keeps the failed task and its result for the caller's own rescue. The task that
+    # failed may be one that held the secret, so both are replaced before the role ends.
+    - name: Forget the failed task and its result, which may hold the secret
+      ansible.builtin.set_fact:
+        ansible_failed_task: {}
+        ansible_failed_result:
+          msg: The secret of a new token could not be saved.
+      no_log: true # the old values may hold the secret
+
+    - name: Stop, saying what is left
+      ansible.builtin.fail:
+        msg: >-
+          The secret of the new token {{ proxmox_access_token_id }} could not be saved.
+          {{ 'The token was removed; nothing is left half done.' if _proxmox_access_remove.rc | default(1) == 0 else
+             'Removing it failed too: the token now exists without a saved secret and must be removed by hand.' }}
+  always:
+    - name: Forget the answer that held the secret
+      ansible.builtin.set_fact:
+        _proxmox_access_create: {}
+      no_log: true # the old value is the secret
+
+    # The caller's save tasks may have failed inside, rescued that themselves and then saved: the
+    # failed task and result Ansible keeps would still be theirs, and may hold the secret.
+    - name: Forget any failed task the caller's tasks left behind, when saving went well
+      ansible.builtin.set_fact:
+        ansible_failed_task: {}
+        ansible_failed_result: {}
+      when: not _proxmox_access_save_failed
+      no_log: true # the old values may hold the secret

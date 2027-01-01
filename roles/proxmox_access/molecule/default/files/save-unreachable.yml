@@ -1,0 +1,9 @@
+---
+# Save tasks whose store is on a host that cannot be reached.
+- name: Save on a host that is not there
+  ansible.builtin.ping:
+  delegate_to: nowhere-example
+  vars:
+    ansible_connection: ansible.builtin.ssh
+    ansible_host: 127.0.0.1
+    ansible_port: 1

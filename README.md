@@ -15,6 +15,7 @@ Roles for running Proxmox VE nodes: LXC and VM guests from templates or cloud im
 | `deployment_proxmox_vm` | Deploys a VM onto a Proxmox host |
 | `intel_gpu_vaapi` | Install Intel VA-API userspace and prove the GPU can actually be opened |
 | `intel_media_driver_build` | Build a patched Intel iHD VA-API driver and install it alongside the bundled one |
+| `proxmox_access` | Converge declared pools, roles, users, tokens and ACLs on a node |
 | `proxmox_ci_access` | Create a least-privilege PVE user, role and API token for CI |
 | `proxmox_ci_ssh_access` | Narrow CI SSH user + restricted sudoers on a PVE node |
 | `proxmox_cloud_vm` | Create or converge one cloud-init Proxmox VM from a checksummed image |
