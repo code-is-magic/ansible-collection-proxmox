@@ -1,0 +1,6 @@
+---
+# A file of its own because `meta: refresh_inventory` ignores `when`: only the include that brings
+# this file in can be conditional.
+- name: Refresh the dynamic inventory so the new container appears
+  delegate_to: localhost
+  ansible.builtin.meta: refresh_inventory

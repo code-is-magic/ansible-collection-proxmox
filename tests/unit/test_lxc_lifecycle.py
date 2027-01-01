@@ -7,23 +7,44 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "plugins", "filter"))
 
 # The filter directory is not an importable package in a collection checkout.
-from lxc_lifecycle import lxc_disk, lxc_identity, lxc_privilege, lxc_remove_confirmation  # noqa: E402
+from lxc_lifecycle import (  # noqa: E402
+    lxc_disk,
+    lxc_identity,
+    lxc_identity_inputs,
+    lxc_privilege,
+    lxc_remove_confirmation,
+)
 
 
 class LifecycleTests(unittest.TestCase):
     def test_identity(self):
-        holder = {"type": "lxc", "node": "node-a", "name": "web"}
-        self.assertEqual(lxc_identity([], "node-a", "web")["state"], "absent")
-        self.assertEqual(lxc_identity([holder], "node-a", "web")["state"], "match")
-        for key, value in (("type", "qemu"), ("node", "node-b"), ("name", "old")):
-            result = lxc_identity([{**holder, key: value}], "node-a", "web")
+        holder = {"vmid": 101, "type": "lxc", "node": "node-a", "name": "web"}
+        self.assertEqual(lxc_identity([], 101, "node-a", "web")["state"], "absent")
+        self.assertEqual(lxc_identity([holder], 101, "node-a", "web")["state"], "match")
+        self.assertEqual(lxc_identity([holder], "101", "node-a", "web")["state"], "match")
+        for key, value in (("type", "qemu"), ("node", "node-b"), ("name", "old"), ("vmid", 102)):
+            result = lxc_identity([{**holder, key: value}], 101, "node-a", "web")
             self.assertEqual(result["state"], "refuse")
             self.assertIn(key, result["message"])
-            self.assertIn(value, result["message"])
-        self.assertEqual(lxc_identity([{**holder, "name": "old"}], "node-a", "web", "old")["state"], "match")
-        self.assertEqual(lxc_identity([holder, holder], "node-a", "web")["state"], "refuse")
-        result = lxc_identity([{"type": "qemu", "node": "node-b", "name": "old"}], "node-a", "web")
+            self.assertIn(str(value), result["message"])
+        self.assertEqual(lxc_identity([{**holder, "name": "old"}], 101, "node-a", "web", "old")["state"], "match")
+        self.assertEqual(lxc_identity([holder, holder], 101, "node-a", "web")["state"], "refuse")
+        result = lxc_identity([{"vmid": 101, "type": "qemu", "node": "node-b", "name": "old"}], 101, "node-a", "web")
         self.assertTrue(all(k in result["message"] for k in ("type", "node", "name")))
+
+    def test_a_vmid_or_name_that_names_no_guest_is_refused_whatever_was_read(self):
+        # The modules take vmid 0 as "no vmid" and find a guest by its name: the one matching guest
+        # of the cluster would then pass for the declared one.
+        other = {"vmid": 101, "type": "lxc", "node": "node-a", "name": "web"}
+        for vmid in (0, "0", None, "", "abc", 99, "1e3", True, -101, "101 ", 1000000000):
+            self.assertEqual(lxc_identity_inputs(vmid, "web")["state"], "refuse", vmid)
+            for holders in ([], [other]):
+                self.assertEqual(lxc_identity(holders, vmid, "node-a", "web")["state"], "refuse", vmid)
+        for name in ("", "  ", None):
+            self.assertEqual(lxc_identity_inputs(101, name)["state"], "refuse", name)
+            self.assertEqual(lxc_identity([{**other, "name": name}], 101, "node-a", name)["state"], "refuse", name)
+        for vmid in (100, "100", 101, 999999999):
+            self.assertEqual(lxc_identity_inputs(vmid, "web")["state"], "match", vmid)
 
     def test_disk(self):
         for size in ("1G", "1024M", "1048576K", "0.0009765625T"):

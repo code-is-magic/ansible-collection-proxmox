@@ -160,18 +160,26 @@
   hosts: localhost
   gather_facts: false
   vars:
-    _holder: {type: lxc, node: node-a, name: web, vmid: 101}
     _cases:
-      - {name: match, task: identity.yml, holders: [{type: lxc, node: node-a, name: web}], expected: ''}
-      - {name: wrong type, task: identity.yml, holders: [{type: qemu, node: node-a, name: web}], expected: 'type declared lxc, live qemu'}
-      - {name: wrong node, task: identity.yml, holders: [{type: lxc, node: node-b, name: web}], expected: 'node declared node-a, live node-b'}
-      - {name: wrong name, task: identity.yml, holders: [{type: lxc, node: node-a, name: old}], expected: 'name declared web, live old'}
+      - {name: match, task: identity.yml, holders: [{vmid: 101, type: lxc, node: node-a, name: web}], expected: ''}
+      - {name: absent, task: identity.yml, holders: [], expected: ''}
+      - {name: wrong type, task: identity.yml, holders: [{vmid: 101, type: qemu, node: node-a, name: web}], expected: 'type declared lxc, live qemu'}
+      - {name: wrong node, task: identity.yml, holders: [{vmid: 101, type: lxc, node: node-b, name: web}], expected: 'node declared node-a, live node-b'}
+      - {name: wrong name, task: identity.yml, holders: [{vmid: 101, type: lxc, node: node-a, name: old}], expected: 'name declared web, live old'}
+      - {name: another vmid in the answer, task: identity.yml, holders: [{vmid: 102, type: lxc, node: node-a, name: web}], expected: 'vmid declared 101, live 102'}
+      - {name: vmid zero, task: identity_inputs.yml, container: {vmid: 0}, expected: 'vmid must be a whole number'}
+      - {name: vmid zero at the gate, task: identity.yml, container: {vmid: 0}, holders: [{vmid: 101, type: lxc, node: node-a, name: web}], expected: 'vmid must be a whole number'}
+      - {name: empty name, task: identity_inputs.yml, container: {hostname: ''}, expected: 'hostname must not be empty'}
       - {name: shrink, task: disk_decision.yml, rootfs: 'local:vol,size=16G', expected: 'Cannot shrink rootfs'}
       - {name: other storage, task: disk_decision.yml, rootfs: 'other:vol,size=8G', expected: 'rootfs storage declared local, live other'}
+      - {name: unreadable size, task: disk_decision.yml, rootfs: 'local:vol', expected: 'Cannot read rootfs size'}
       - {name: grow, task: disk_decision.yml, rootfs: 'local:vol,size=4G', expected: ''}
+      - {name: same size, task: disk_decision.yml, rootfs: 'local:vol,size=8G', expected: ''}
       - {name: unprivileged mismatch, task: privilege_decision.yml, config: {}, expected: 'unprivileged declared True, live False'}
+      - {name: unprivileged match, task: privilege_decision.yml, config: {unprivileged: 1}, expected: ''}
       - {name: unset confirmation, task: remove_confirmation.yml, expected: 'Set deployment_proxmox_lxc_remove_confirm to web:101'}
       - {name: wrong confirmation, task: remove_confirmation.yml, confirmation: 'web:102', expected: 'Set deployment_proxmox_lxc_remove_confirm to web:101'}
+      - {name: right confirmation, task: remove_confirmation.yml, confirmation: 'web:101', expected: ''}
   tasks:
     - name: Run each lifecycle case through the role's decision task
       ansible.builtin.include_tasks: lifecycle_case.yml

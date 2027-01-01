@@ -5,13 +5,18 @@ DOCUMENTATION:
   short_description: Decide whether a VMID holder matches the declared guest
   author: Richard Lynch (@Richard-Lynch)
   description:
-    - Decide whether a VMID holder matches the declared guest.
+    - Decide whether a VMID is free, held by the declared guest, or held by anything else.
+    - A vmid outside 100 to 999999999 and an empty name are refused whatever was read.
   options:
     _input:
       description: The resources holding the VMID.
       type: list
       required: true
       elements: dict
+    vmid:
+      description: The declared VMID.
+      type: str
+      required: true
     node:
       description: The declared node.
       type: str
@@ -27,7 +32,7 @@ DOCUMENTATION:
 EXAMPLES: |
   - name: Decide without contacting Proxmox
     ansible.builtin.debug:
-      msg: "{{ holders | richard_lynch.proxmox.dpl_lxc_identity('node-a', 'web') }}"
+      msg: "{{ holders | richard_lynch.proxmox.dpl_lxc_identity(101, 'node-a', 'web') }}"
 RETURN:
   _value:
     description: The decision state and any refusal message.

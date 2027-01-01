@@ -5,19 +5,42 @@ import re
 from decimal import Decimal
 
 
-def lxc_identity(holders, node, hostname, rename_from=None):
-    """Identify a VMID holder without discarding any conflicting resources."""
+VMID = re.compile(r"[1-9][0-9]{2,8}")  # Proxmox takes 100 to 999999999
+
+
+def lxc_identity_inputs(vmid, hostname):
+    """Refuse a vmid or a name that cannot name one guest, before anything is read.
+
+    The modules treat a vmid of 0 (or none) as "no vmid" and then look the guest up by name, or
+    list every guest: a gate that trusted such a value would pass for somebody else's guest.
+    """
+    problems = []
+    if isinstance(vmid, bool) or not VMID.fullmatch(str(vmid)):
+        problems.append("vmid must be a whole number from 100 to 999999999, not %r" % (vmid,))
+    if not isinstance(hostname, str) or not hostname.strip():
+        problems.append("hostname must not be empty")
+    return {"state": "refuse" if problems else "match", "message": "; ".join(problems)}
+
+
+def lxc_identity(holders, vmid, node, hostname, rename_from=None):
+    """Say whether the vmid is free, held by the declared guest, or held by anything else."""
+    inputs = lxc_identity_inputs(vmid, hostname)
+    if inputs["state"] == "refuse":
+        return inputs
     if not holders:
         return {"state": "absent", "message": ""}
     if len(holders) != 1:
         details = []
         for holder in holders:
-            result = lxc_identity([holder], node, hostname, rename_from)
+            result = lxc_identity([holder], vmid, node, hostname, rename_from)
             if result["message"]:
                 details.append(result["message"])
         return {"state": "refuse", "message": "VMID has multiple holders" + (": " + "; ".join(details) if details else "")}
     holder = holders[0]
     differences = []
+    if str(holder.get("vmid")) != str(vmid):
+        # The read was asked for one vmid. Anything else in its answer is not that guest.
+        differences.append("vmid declared %s, live %s" % (vmid, holder.get("vmid")))
     for key, expected in (("type", "lxc"), ("node", node), ("name", hostname)):
         actual = holder.get(key)
         if actual != expected and not (key == "name" and rename_from and actual == rename_from):
@@ -66,6 +89,7 @@ class FilterModule:
     def filters(self):
         return {
             "dpl_lxc_identity": lxc_identity,
+            "dpl_lxc_identity_inputs": lxc_identity_inputs,
             "dpl_lxc_disk": lxc_disk,
             "dpl_lxc_privilege": lxc_privilege,
             "dpl_lxc_remove_confirmation": lxc_remove_confirmation,

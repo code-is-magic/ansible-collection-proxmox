@@ -1,0 +1,13 @@
+---
+# Pure: reads only the declared container. Before the first read of the API.
+- name: Check that the vmid and the name can name one guest
+  ansible.builtin.set_fact:
+    deployment_proxmox_lxc__identity_inputs: >-
+      {{ deployment_proxmox_lxc_container.vmid | default(none)
+         | richard_lynch.proxmox.dpl_lxc_identity_inputs(deployment_proxmox_lxc_container.hostname | default(none)) }}
+
+- name: Refuse a vmid or a name that cannot name one guest
+  ansible.builtin.assert:
+    that: deployment_proxmox_lxc__identity_inputs.state != 'refuse'
+    fail_msg: "{{ deployment_proxmox_lxc__identity_inputs.message }}"
+    quiet: true

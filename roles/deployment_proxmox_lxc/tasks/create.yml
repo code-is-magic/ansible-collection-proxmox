@@ -9,6 +9,10 @@
 # only when there is drift, and a running guest restarts only when a drifted key needs it.
 - name: Read the VMID and apply the identity gate
   ansible.builtin.include_tasks: read_identity.yml
+  vars:
+    # The calls this entry point always made keep the module's own default when the caller does
+    # not say: off in community.proxmox 1.x, on from 2.0. A caller should say.
+    deployment_proxmox_lxc__validate_certs: "{{ proxmox.validate_certs | default(omit) }}"
 
 - name: Record the matching container's status and configuration
   ansible.builtin.set_fact:
@@ -78,6 +82,9 @@
          if (deployment_proxmox_lxc_container.startup | default({})) else omit }}
     onboot: "{{ deployment_proxmox_lxc_container.onboot }}"
     state: present
+    # Create, and nothing else: with the module's default (true) a container that took this vmid
+    # since the read above would be UPDATED with this definition instead of refused.
+    update: false
 
 - name: Compute the drift between the declared and the live configuration
   # tasks/drift.yml is pure computation (no API), so molecule exercises the same file.
@@ -118,9 +125,8 @@
 # for an unknown host is an empty mapping, not null, so `!= null` was true on the first pass no
 # matter what. Two independent reasons the same wait could never wait.
 - name: Refresh the dynamic inventory so the new container appears
-  delegate_to: localhost
   when: deployment_proxmox_lxc_wait_for_ssh | default(true) | bool
-  ansible.builtin.meta: refresh_inventory
+  ansible.builtin.include_tasks: refresh_inventory.yml
 
 # BEFORE the wait, not after it. A container cannot take a DHCP lease while it is stopped, so
 # starting it after the gate that REQUIRES a lease is an impossible precondition — the role waited

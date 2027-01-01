@@ -14,12 +14,13 @@ uses [Semantic Versioning](https://semver.org/).
 ### Added
 
 - `deployment_proxmox_lxc`: a removal entry point, `tasks_from: remove`. It needs `deployment_proxmox_lxc_remove_confirm` set to exactly `<hostname>:<vmid>`, stops the guest and destroys it with purge. A guest that is already absent changes nothing.
-- `deployment_proxmox_lxc`: a larger `storage_gb` grows the root volume through Proxmox's resize call, by the new module `lxc_rootfs_resize`, which waits for the task and reads the size back. It needs `proxmoxer` where the API tasks run. It verifies the API's certificate unless `proxmox.validate_certs` is false: a caller that never declared it, and whose node has a certificate no public CA signed, must now say so or give the CA before it can grow a disk.
+- `deployment_proxmox_lxc`: a larger `storage_gb` grows the root volume through Proxmox's resize call, by the new module `lxc_rootfs_resize`, which waits for the task and reads the size back. It needs `proxmoxer` where the API tasks run. It verifies the API's certificate unless `proxmox.validate_certs` is false, and so does every call of `remove`. The calls `main` always made keep the `community.proxmox` default when it is not declared (no verification before 2.0). So a caller that never declared it, and whose node has a certificate no public CA signed, must say so or give the CA before it can grow or remove.
 - `deployment_proxmox_lxc`: `deployment_proxmox_lxc_container.unprivileged` (default true, as before) and `.pool` (on create only); `proxmox.validate_certs`; `deployment_proxmox_lxc_wait_for_ssh`, which with false ends the role once the guest is started, so that a caller can read its host key before the first SSH connection.
-- Filters `dpl_lxc_identity`, `dpl_lxc_disk`, `dpl_lxc_privilege` and `dpl_lxc_remove_confirmation`: the role's decisions, without an API.
+- Filters `dpl_lxc_identity`, `dpl_lxc_identity_inputs`, `dpl_lxc_disk`, `dpl_lxc_privilege` and `dpl_lxc_remove_confirmation`: the role's decisions, without an API.
 
 ### Changed
 
+- `deployment_proxmox_lxc` refuses a vmid outside 100 to 999999999 and an empty hostname, and its create call no longer updates a container that already holds the vmid.
 - `deployment_proxmox_lxc` refuses a vmid that anything but the declared guest holds: a VM, a container on another node, or one with another name. It used to read the first two as absent and to rename the third. A rename now needs `deployment_proxmox_lxc_rename_from` set to the current name.
 - `deployment_proxmox_lxc` refuses a live guest whose privilege mode differs from the declared one. Declare `unprivileged: false` for a guest that is privileged on purpose.
 - `deployment_proxmox_lxc` no longer sends `rootfs` in a config update, and refuses a smaller `storage_gb` and another `storage`. A larger size alone no longer restarts a running guest.

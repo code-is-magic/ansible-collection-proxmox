@@ -1,11 +1,20 @@
 ---
+# Removes ONE confirmed guest. Nothing here creates or starts anything.
+#
+# Proxmox has no "destroy this vmid only if it is still that guest": the modules look the vmid up
+# again and act on whatever holds it. So the gate is applied twice, before the stop and again
+# immediately before the destroy, every call names the declared node (a guest that moved is then
+# not found there), and the end is read back. What is left is the moment between the second read
+# and the destroy.
 - name: Require confirmation before reading the API
   ansible.builtin.include_tasks: remove_confirmation.yml
 
 - name: Read the VMID and apply the identity gate
   ansible.builtin.include_tasks: read_identity.yml
-  vars:
+  vars: &deployment_proxmox_lxc__removal
     deployment_proxmox_lxc__removing: true
+    # Every call of this entry point verifies the API's certificate unless the caller says no.
+    deployment_proxmox_lxc__validate_certs: "{{ proxmox.validate_certs | default(true) }}"
 
 - name: Report an absent guest
   ansible.builtin.debug:
@@ -15,25 +24,59 @@
 - name: Stop the guest before removal
   when:
     - deployment_proxmox_lxc__identity.state == 'match'
-    - (deployment_proxmox_lxc__holders | first).status == 'running'
+    - (deployment_proxmox_lxc__holders | first).status != 'stopped'
   community.general.proxmox:
     api_host: "{{ proxmox.api_host }}"
     api_user: "{{ proxmox.user }}"
     api_token_id: "{{ proxmox.api_token_id }}"
     api_token_secret: "{{ proxmox.api_token_secret }}"
-    validate_certs: "{{ proxmox.validate_certs | default(omit) }}"
+    validate_certs: "{{ proxmox.validate_certs | default(true) }}"
+    node: "{{ proxmox.node }}"
     vmid: "{{ deployment_proxmox_lxc_container.vmid }}"
     state: stopped
     force: true
 
+- name: Read the VMID again, immediately before the destroy
+  ansible.builtin.include_tasks: read_identity.yml
+  vars: *deployment_proxmox_lxc__removal
+  when: deployment_proxmox_lxc__identity.state == 'match'
+
 - name: Destroy the confirmed guest
   when: deployment_proxmox_lxc__identity.state == 'match'
+  register: deployment_proxmox_lxc__destroy
   community.general.proxmox:
     api_host: "{{ proxmox.api_host }}"
     api_user: "{{ proxmox.user }}"
     api_token_id: "{{ proxmox.api_token_id }}"
     api_token_secret: "{{ proxmox.api_token_secret }}"
-    validate_certs: "{{ proxmox.validate_certs | default(omit) }}"
+    validate_certs: "{{ proxmox.validate_certs | default(true) }}"
+    node: "{{ proxmox.node }}"
     vmid: "{{ deployment_proxmox_lxc_container.vmid }}"
     state: absent
     purge: true
+
+# The module answers "unchanged" for a guest it would not remove (one that is still mounted).
+# Only a read that finds nobody says the guest is gone.
+- name: Read the VMID after the destroy
+  when:
+    - deployment_proxmox_lxc__identity.state == 'match'
+    - not ansible_check_mode
+  community.general.proxmox_vm_info:
+    api_host: "{{ proxmox.api_host }}"
+    api_user: "{{ proxmox.user }}"
+    api_token_id: "{{ proxmox.api_token_id }}"
+    api_token_secret: "{{ proxmox.api_token_secret }}"
+    validate_certs: "{{ proxmox.validate_certs | default(true) }}"
+    vmid: "{{ deployment_proxmox_lxc_container.vmid }}"
+  register: deployment_proxmox_lxc__after
+
+- name: Fail unless the guest is gone
+  when:
+    - deployment_proxmox_lxc__identity.state == 'match'
+    - not ansible_check_mode
+  ansible.builtin.assert:
+    that: deployment_proxmox_lxc__after.proxmox_vms | length == 0
+    fail_msg: >-
+      {{ deployment_proxmox_lxc_container.hostname }} ({{ deployment_proxmox_lxc_container.vmid }}) is still
+      there after the destroy: {{ deployment_proxmox_lxc__destroy.msg | default('no message') }}
+    quiet: true
