@@ -112,7 +112,8 @@ The role trusts the caller's task files: they are the caller's code and they hol
 
 ## What is refused before anything is changed
 
-A name that does not match its pattern, a duplicate, a built-in role declared, an ACL entry whose
+A name that does not match its pattern or is longer than Proxmox VE takes (a user with its realm
+64 characters, a realm 32; pools, roles, groups and token names 64 here), a duplicate, a built-in role declared, an ACL entry whose
 role, user, group or token neither exists nor is declared, a new user whose realm the cluster
 does not have, an ACL path that Proxmox VE does not
 accept (or one not written the way Proxmox stores it), a privilege that no role of the cluster

@@ -62,8 +62,18 @@ PATTERNS = {
 }
 
 
+# The longest each may be: Proxmox VE's own limit where it has one (a user with its realm 64, a
+# realm 32), and this role's for the rest, so that a name Proxmox would refuse for its length is
+# refused here, before any write.
+LIMITS = {"pool": 64, "role": 64, "user": 64, "token": 64, "group": 64, "path": 256}
+
+
 def valid(kind, value):
-    return isinstance(value, str) and re.fullmatch(PATTERNS[kind], value) is not None
+    if not isinstance(value, str) or re.fullmatch(PATTERNS[kind], value) is None:
+        return False
+    if len(value) > LIMITS.get(kind, 128):
+        return False
+    return kind != "user" or len(value.rsplit("@", 1)[1]) <= 32
 
 
 def validate(declared):

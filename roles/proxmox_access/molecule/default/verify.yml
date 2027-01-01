@@ -143,6 +143,68 @@
           - "'conflicting action statements' in (_broken_run.stdout ~ _broken_run.stderr)"
           - (_state_file.content | b64decode | from_json) == (_broken_state.content | b64decode | from_json)
 
+    # The same failure as one of the cases above, as a play of its own so that everything it
+    # prints at the highest verbosity can be searched for the secret.
+    - name: Run a declaration whose save tasks fail, with verbose output captured
+      ansible.builtin.command:
+        argv:
+          - ansible-playbook
+          - -vvv
+          - "{{ playbook_dir }}/failed_save.yml"
+          - -e
+          - "_scratch={{ _scratch }}"
+      register: _failed_run
+      changed_when: false
+      failed_when: false # the next task judges it
+      no_log: true
+
+    - name: Read state after that run
+      ansible.builtin.slurp:
+        src: "{{ _scratch }}/state.json"
+      register: _failed_state
+
+    - name: Assert it removed the token, changed nothing else and printed no secret
+      ansible.builtin.assert:
+        that:
+          - _failed_run.rc != 0
+          - "'The token was removed' in _failed_run.stdout ~ _failed_run.stderr"
+          - "'made-up-secret-0000-' not in _failed_run.stdout ~ _failed_run.stderr"
+          - (_state_file.content | b64decode | from_json) == (_failed_state.content | b64decode | from_json)
+      no_log: true
+
+    # Check mode set on the include, not on the command line: a new token is reported and nothing
+    # is made, saved or removed.
+    - name: Preview a new token
+      ansible.builtin.include_role:
+        name: proxmox_access
+        apply:
+          check_mode: true
+      vars:
+        proxmox_access_pools: []
+        proxmox_access_roles: []
+        proxmox_access_users: []
+        proxmox_access_tokens: [{user: svc-example@pve, name: previewed}]
+        proxmox_access_acls: []
+        proxmox_access_secret_check_tasks: "{{ playbook_dir }}/files/check.yml"
+        proxmox_access_secret_save_tasks: "{{ playbook_dir }}/files/save.yml"
+
+    - name: Read state and the stand-in store after that preview
+      ansible.builtin.slurp:
+        src: "{{ _scratch }}/state.json"
+      register: _token_preview_state
+
+    - name: Look for a saved secret of the previewed token
+      ansible.builtin.stat:
+        path: "{{ _scratch }}/svc-example@pve!previewed"
+      register: _token_preview_saved
+
+    - name: Assert the preview made and saved nothing
+      ansible.builtin.assert:
+        that:
+          - (_state_file.content | b64decode | from_json) == (_token_preview_state.content | b64decode | from_json)
+          - not _token_preview_saved.stat.exists
+          - proxmox_access_changes | length == 1
+
     - name: Preview a new pool
       ansible.builtin.include_role:
         name: proxmox_access

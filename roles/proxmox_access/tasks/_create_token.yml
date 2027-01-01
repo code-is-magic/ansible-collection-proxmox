@@ -43,7 +43,10 @@
   ansible.builtin.set_fact:
     _proxmox_access_save_failed: false
 
+# In check mode the create above is skipped by Ansible itself (also when check mode was set on the
+# role's include and not on the command line): nothing was made, so nothing is saved or removed.
 - name: Save the new secret and read it back, or remove the new token
+  when: _proxmox_access_create is not skipped
   vars:
     proxmox_access_token_id: "{{ _proxmox_access_action.user }}!{{ _proxmox_access_action.name }}"
   block:
@@ -96,8 +99,11 @@
           - "{{ _proxmox_access_action.user }}"
           - "{{ _proxmox_access_action.name }}"
       register: _proxmox_access_remove
-      changed_when: _proxmox_access_remove.rc == 0
+      changed_when: _proxmox_access_remove.rc | default(1) == 0
       failed_when: false # the last task here says which of the two ends this is
+      # A node lost at this moment would end the play here, before the secret is forgotten and
+      # before anyone is told that the token is left. Ignored, it counts as a removal that failed.
+      ignore_unreachable: true
 
     # Ansible keeps the failed task and its result for the caller's own rescue. The task that
     # failed may be one that held the secret, so both are replaced before the role ends.
@@ -112,7 +118,7 @@
       ansible.builtin.fail:
         msg: >-
           The secret of the new token {{ proxmox_access_token_id }} could not be saved.
-          {{ 'The token was removed; nothing is left half done.' if _proxmox_access_remove.rc == 0 else
+          {{ 'The token was removed; nothing is left half done.' if _proxmox_access_remove.rc | default(1) == 0 else
              'Removing it failed too: the token now exists without a saved secret and must be removed by hand.' }}
   always:
     - name: Forget the answer that held the secret

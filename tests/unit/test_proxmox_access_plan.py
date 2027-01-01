@@ -250,6 +250,26 @@ class Plan(unittest.TestCase):
             ["user svc-example@elsewhere has unknown realm elsewhere"],
         )
 
+    def test_names_longer_than_proxmox_takes_are_refused(self):
+        d = declaration()
+        d["tokens"] = []
+        d["acls"] = []
+        d["users"] = [{"name": "a" * 60 + "@pve"}]
+        self.assertEqual(proxmox_access_plan(d, new_cluster())["refusals"], [])
+        d["users"] = [{"name": "a" * 61 + "@pve"}]
+        self.assertEqual(
+            proxmox_access_plan(d, new_cluster())["refusals"], ["users[0] has invalid name"]
+        )
+        d["users"] = [{"name": "a@" + "r" * 33}]
+        self.assertEqual(
+            proxmox_access_plan(d, new_cluster())["refusals"], ["users[0] has invalid name"]
+        )
+        d["users"] = []
+        d["pools"] = [{"name": "p" * 65}]
+        self.assertEqual(
+            proxmox_access_plan(d, new_cluster())["refusals"], ["pools[0] has invalid name"]
+        )
+
     def test_acl_paths_proxmox_would_refuse_are_refused_first(self):
         for path in (
             "/vms/not-a-vmid",
