@@ -1,6 +1,18 @@
 ---
 # Read, ask, plan, refuse, and only then write.
 
+# In Ansible's debug mode (ANSIBLE_DEBUG, or debug in ansible.cfg) the controller prints what every
+# command answered, before no_log is looked at: a new token's secret would be printed. So nothing
+# about tokens is done in that mode: no question to the caller's tasks, no write.
+- name: Refuse to handle tokens in Ansible's debug mode
+  ansible.builtin.fail:
+    msg: >-
+      Ansible's debug mode is on (ANSIBLE_DEBUG or debug in ansible.cfg). It prints what commands
+      answer, a new token's secret too, so tokens are not handled in it. Turn it off and run again.
+  when:
+    - _proxmox_access_declared.tokens | length > 0
+    - lookup('ansible.builtin.config', 'DEFAULT_DEBUG') | bool
+
 - name: Read cluster access state
   ansible.builtin.command:
     expand_argument_vars: false # a "$" or "~" in a declared value is kept as written

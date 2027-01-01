@@ -110,6 +110,12 @@ The role trusts the caller's task files: they are the caller's code and they hol
 - The role keeps nothing of either file's answers: `proxmox_access_secret_saved` is cleared after
   every check, and the failed task and result Ansible keeps are cleared after a save.
 
+## Ansible's debug mode
+
+With `ANSIBLE_DEBUG` set (or `debug` in `ansible.cfg`) Ansible prints what every command answers,
+whatever `no_log` says. The role refuses a declaration that holds a token in that mode, before it
+asks or makes anything.
+
 ## What is refused before anything is changed
 
 A name that does not match its pattern or is longer than Proxmox VE takes (a user with its realm

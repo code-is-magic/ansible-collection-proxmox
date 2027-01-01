@@ -144,7 +144,7 @@
           - (_state_file.content | b64decode | from_json) == (_broken_state.content | b64decode | from_json)
 
     # The same failure as one of the cases above, as a play of its own so that everything it
-    # prints at the highest verbosity can be searched for the secret.
+    # prints at -vvv can be searched for the secret.
     - name: Run a declaration whose save tasks fail, with verbose output captured
       ansible.builtin.command:
         argv:
@@ -163,6 +163,11 @@
         src: "{{ _scratch }}/state.json"
       register: _failed_state
 
+    - name: Read the calls after that run
+      ansible.builtin.slurp:
+        src: "{{ _scratch }}/calls"
+      register: _failed_calls
+
     - name: Assert it removed the token, changed nothing else and printed no secret
       ansible.builtin.assert:
         that:
@@ -170,6 +175,42 @@
           - "'The token was removed' in _failed_run.stdout ~ _failed_run.stderr"
           - "'made-up-secret-0000-' not in _failed_run.stdout ~ _failed_run.stderr"
           - (_state_file.content | b64decode | from_json) == (_failed_state.content | b64decode | from_json)
+      no_log: true
+
+    # Ansible's debug mode prints what commands answer, whatever no_log says, so a declaration with
+    # a token is refused in it before anything is asked or made. The same play as above.
+    - name: Run a declaration with a new token in Ansible's debug mode
+      ansible.builtin.command:
+        argv:
+          - ansible-playbook
+          - "{{ playbook_dir }}/failed_save.yml"
+          - -e
+          - "_scratch={{ _scratch }}"
+      environment:
+        ANSIBLE_DEBUG: "true"
+      register: _debug_run
+      changed_when: false
+      failed_when: false # the next task judges it
+      no_log: true
+
+    - name: Read state after that run
+      ansible.builtin.slurp:
+        src: "{{ _scratch }}/state.json"
+      register: _debug_state
+
+    - name: Read the calls after that run
+      ansible.builtin.slurp:
+        src: "{{ _scratch }}/calls"
+      register: _debug_calls
+
+    - name: Assert it was refused before any token was made
+      ansible.builtin.assert:
+        that:
+          - _debug_run.rc != 0
+          - "'tokens are not handled in it' in _debug_run.stdout ~ _debug_run.stderr"
+          - "'made-up-secret-0000-' not in _debug_run.stdout ~ _debug_run.stderr"
+          - (_state_file.content | b64decode | from_json) == (_debug_state.content | b64decode | from_json)
+          - _debug_calls.content == _failed_calls.content
       no_log: true
 
     # Check mode set on the include, not on the command line: a new token is reported and nothing
