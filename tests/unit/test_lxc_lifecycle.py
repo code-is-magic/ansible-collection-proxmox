@@ -75,41 +75,49 @@ class LifecycleTests(unittest.TestCase):
 
 
 class CertificateDefaults(unittest.TestCase):
-    """Which API tasks verify the certificate when the caller declares nothing, read from the task files."""
+    """Which API tasks verify the certificate when the caller declares nothing, read from the task files.
 
-    def settings(self, name):
+    Every API task is listed by name: one that is added, or loses its setting, fails here.
+    """
+
+    API = ("community.general.proxmox", "community.general.proxmox_vm_info", "richard_lynch.proxmox.lxc_rootfs_resize")
+    VERIFY = "{{ proxmox.validate_certs | default(true) }}"
+    MODULE_DEFAULT = "{{ proxmox.validate_certs | default(omit) }}"
+
+    def tasks(self, name):
         import yaml
 
         tasks = os.path.join(os.path.dirname(__file__), "..", "..", "roles", "deployment_proxmox_lxc", "tasks")
         with open(os.path.join(tasks, name), encoding="utf-8") as stream:
-            found = []
-            for task in yaml.safe_load(stream):
-                for key, value in task.items():
-                    if key == "vars" and "deployment_proxmox_lxc__validate_certs" in value:
-                        found.append((task["name"], value["deployment_proxmox_lxc__validate_certs"]))
-                    elif isinstance(value, dict) and "validate_certs" in value:
-                        found.append((task["name"], value["validate_certs"]))
+            return yaml.safe_load(stream)
+
+    def settings(self, name):
+        """Each API task's ``validate_certs`` (None when absent), and each read's, by task name."""
+        found = {}
+        for task in self.tasks(name):
+            for module in self.API:
+                if module in task:
+                    found[task["name"]] = task[module].get("validate_certs")
+            if task.get("ansible.builtin.include_tasks") == "read_identity.yml":
+                found[task["name"]] = task.get("vars", {}).get("deployment_proxmox_lxc__validate_certs")
         return found
 
-    def test_removal_always_verifies_by_default(self):
-        found = self.settings("remove.yml")
-        self.assertGreaterEqual(len(found), 4)
-        for name, value in found:
-            self.assertEqual(value, "{{ proxmox.validate_certs | default(true) }}", name)
+    def test_the_read_passes_on_what_it_is_given(self):
+        self.assertEqual(self.settings("read_identity.yml"),
+                         {"Read every visible holder of the VMID": "{{ deployment_proxmox_lxc__validate_certs }}"})
 
-    def test_only_the_calls_that_were_there_before_keep_the_modules_default(self):
-        # "Grow the root volume" is new too, and leaves it out: its own module's default verifies
-        # (tests/unit/plugins/modules/test_lxc_rootfs_resize.py).
-        legacy = {
-            "Read the VMID and apply the identity gate", "Grow the root volume", "Create LXC container",
-            "Update container configuration", "Ensure container is {{ deployment_proxmox_lxc__desired_state }}",
-        }
-        found = dict(self.settings("create.yml"))
-        self.assertEqual(found["Read the VMID again before the start"], "{{ proxmox.validate_certs | default(true) }}")
-        for name, value in found.items():
-            if name != "Read the VMID again before the start":
-                self.assertIn(name, legacy)
-                self.assertEqual(value, "{{ proxmox.validate_certs | default(omit) }}", name)
+    def test_every_call_of_a_removal_verifies_by_default(self):
+        names = ["Read the VMID and apply the identity gate", "Stop the guest before removal",
+                 "Read the VMID again, immediately before the destroy", "Destroy the confirmed guest",
+                 "Read the VMID after the destroy"]
+        self.assertEqual(self.settings("remove.yml"), dict.fromkeys(names, self.VERIFY))
+
+    def test_the_calls_main_always_made_keep_the_modules_default(self):
+        # "Grow the root volume" is new and leaves it to its own module, whose default verifies
+        # (tests/unit/plugins/modules/test_lxc_rootfs_resize.py). The others were there before 1.5.0.
+        names = ["Read the VMID and apply the identity gate", "Grow the root volume", "Create LXC container",
+                 "Update container configuration", "Ensure container is {{ deployment_proxmox_lxc__desired_state }}"]
+        self.assertEqual(self.settings("create.yml"), dict.fromkeys(names, self.MODULE_DEFAULT))
 
 
 if __name__ == "__main__":

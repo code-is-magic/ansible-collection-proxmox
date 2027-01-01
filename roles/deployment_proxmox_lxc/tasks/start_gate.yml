@@ -1,9 +1,0 @@
----
-# Pure: reads only deployment_proxmox_lxc__identity (from the read just before, or a fixture).
-- name: Refuse to start anything but the declared guest
-  ansible.builtin.assert:
-    that: deployment_proxmox_lxc__identity.state == 'match'
-    fail_msg: >-
-      VMID {{ deployment_proxmox_lxc_container.vmid }}: the declared guest is not there to start
-      ({{ deployment_proxmox_lxc__identity.state }}). Nothing was started.
-    quiet: true
