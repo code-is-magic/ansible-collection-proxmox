@@ -146,7 +146,8 @@
 - name: Read the VMID again before the start
   ansible.builtin.include_tasks: read_identity.yml
   vars:
-    deployment_proxmox_lxc__validate_certs: "{{ proxmox.validate_certs | default(omit) }}"
+    # A new call, so it verifies unless the caller says otherwise, like every call added in 1.5.0.
+    deployment_proxmox_lxc__validate_certs: "{{ proxmox.validate_certs | default(true) }}"
   when: deployment_proxmox_lxc__exists and not ansible_check_mode
 
 - name: Start only the declared guest

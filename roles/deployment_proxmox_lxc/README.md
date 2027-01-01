@@ -32,7 +32,9 @@ that role reboot the guest again.
 
 ## What the role refuses
 
-Every refusal happens before anything is created, changed, started or removed.
+The first refusals happen before anything is created, changed, started or removed.
+A later one (the read before a start, the second read of a removal) stops the run
+where it is and does not undo an update, a resize or a stop that already happened.
 
 - **A vmid held by anything but this guest.** The holder must be an LXC on
   `proxmox.node` whose name is the declared hostname. A VM, a container on another
@@ -66,10 +68,12 @@ absent" and touches nothing.
   password none is sent, and the guest is reached by `public_ssh_key` alone.
 - `proxmox.validate_certs`: passed to every API call when declared. When it is not
   declared: the calls `main` always made keep the `community.proxmox` default, which
-  is no verification before 2.0 and verification from 2.0 on, so an existing caller
-  sees no change; everything new verifies, that is the disk resize and every call of
-  `remove`. A caller should declare `true`, with the cluster's CA in
-  `REQUESTS_CA_BUNDLE` for the API tasks.
+  is no verification before 2.0 and verification from 2.0 on, and everything
+  new verifies: the read before a guest that exists is started, the disk resize and
+  every call of `remove`. So a caller that declared nothing, and whose node has a
+  certificate that no public CA signed, now fails at that read on a guest that
+  exists: it declares `true` and gives the cluster's CA in `REQUESTS_CA_BUNDLE` for
+  the API tasks, or declares `false`.
   `proxmox.password`, `.cluster` and `.is_primary` are accepted and no longer
   required: no task uses them.
 - `deployment_proxmox_lxc_wait_for_ssh` (default true). With false the role ends when

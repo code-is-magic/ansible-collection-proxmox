@@ -74,5 +74,44 @@ class LifecycleTests(unittest.TestCase):
             self.assertIn("web:101", result["message"])
 
 
+
+class CertificateDefaults(unittest.TestCase):
+    """Which API tasks verify the certificate when the caller declares nothing, read from the task files."""
+
+    def settings(self, name):
+        import yaml
+
+        tasks = os.path.join(os.path.dirname(__file__), "..", "..", "roles", "deployment_proxmox_lxc", "tasks")
+        with open(os.path.join(tasks, name), encoding="utf-8") as stream:
+            found = []
+            for task in yaml.safe_load(stream):
+                for key, value in task.items():
+                    if key == "vars" and "deployment_proxmox_lxc__validate_certs" in value:
+                        found.append((task["name"], value["deployment_proxmox_lxc__validate_certs"]))
+                    elif isinstance(value, dict) and "validate_certs" in value:
+                        found.append((task["name"], value["validate_certs"]))
+        return found
+
+    def test_removal_always_verifies_by_default(self):
+        found = self.settings("remove.yml")
+        self.assertGreaterEqual(len(found), 4)
+        for name, value in found:
+            self.assertEqual(value, "{{ proxmox.validate_certs | default(true) }}", name)
+
+    def test_only_the_calls_that_were_there_before_keep_the_modules_default(self):
+        # "Grow the root volume" is new too, and leaves it out: its own module's default verifies
+        # (tests/unit/plugins/modules/test_lxc_rootfs_resize.py).
+        legacy = {
+            "Read the VMID and apply the identity gate", "Grow the root volume", "Create LXC container",
+            "Update container configuration", "Ensure container is {{ deployment_proxmox_lxc__desired_state }}",
+        }
+        found = dict(self.settings("create.yml"))
+        self.assertEqual(found["Read the VMID again before the start"], "{{ proxmox.validate_certs | default(true) }}")
+        for name, value in found.items():
+            if name != "Read the VMID again before the start":
+                self.assertIn(name, legacy)
+                self.assertEqual(value, "{{ proxmox.validate_certs | default(omit) }}", name)
+
+
 if __name__ == "__main__":
     unittest.main()
