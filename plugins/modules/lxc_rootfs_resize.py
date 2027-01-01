@@ -39,7 +39,7 @@ options:
   validate_certs:
     description:
       - Validate the API server certificate.
-      - The default verifies. C(community.proxmox)'s modules do not by default, so a caller whose node has a certificate
+      - The default verifies. C(community.proxmox)'s modules before 2.0.0 do not by default, so a caller whose node has a certificate
         of its own cluster either gives its CA (C(REQUESTS_CA_BUNDLE)) or says false here.
     type: bool
     default: true

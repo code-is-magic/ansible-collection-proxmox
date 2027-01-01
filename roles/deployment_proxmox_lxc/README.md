@@ -41,8 +41,10 @@ Every refusal happens before anything is created, changed, started or removed.
   that run. `proxmox_vm_info` returns one holder per vmid, so "more than one holder"
   is proven on the pure filter only. A vmid outside 100 to 999999999 and an empty
   name are refused before anything is read: the modules take a vmid of 0 as none at
-  all and then find a guest by its name. The create call never updates, so a
-  container that took the vmid after the read is not given this definition.
+  all and then find a guest by its name. The create call never updates, and the
+  role fails when it made nothing, so a container that took the vmid after the read
+  is neither given this definition nor started. A guest that was already there is
+  read again before it is started or restarted, and the start names the node.
 - **A privilege mode that differs.** `deployment_proxmox_lxc_container.unprivileged`
   defaults to true, and is passed on create. A live guest that differs is refused:
   Proxmox cannot change it in place. Declare `unprivileged: false` for a guest that
@@ -90,7 +92,8 @@ The confirmation must be exactly `<hostname>:<vmid>`; anything else fails before
 API call. Proxmox has no "destroy only if it is still that guest", so the gate is
 applied before the stop and again immediately before the destroy, both calls name
 the declared node, and a last read must find the vmid free or the role fails. What
-remains is the moment between the second read and the destroy. The identity gate applies, without the rename allowance. A guest that is
+remains is the time between a read and the call after it (the first read and the stop, the
+second read and the destroy): several API requests long, not guarded by Proxmox. The identity gate applies, without the rename allowance. A guest that is
 absent reports so and nothing changes. A match is stopped if it runs (forced: it is
 about to be destroyed) and destroyed with purge. Pass only `hostname` and `vmid` in
 the container dict: the entry point's argument spec takes no other key.

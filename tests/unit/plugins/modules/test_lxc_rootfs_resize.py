@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Offline tests for the resize operation."""
 import importlib.util
+import json
 from pathlib import Path
 import unittest
+from unittest import mock
 
 path = Path(__file__).resolve().parents[4] / 'plugins/modules/lxc_rootfs_resize.py'
 spec = importlib.util.spec_from_file_location('lxc_rootfs_resize', path)
@@ -84,7 +86,53 @@ class ResizeTests(unittest.TestCase):
             resize.grow(Endpoint(grows=False), 'node-a', 101, 'local', 8)
 
     def test_certificates_are_verified_unless_the_caller_says_no(self):
-        self.assertIn("validate_certs=dict(type='bool', default=True)", path.read_text())
+        # The real main(), with Ansible's own argument handling: what reaches proxmoxer's
+        # constructor is what decides whether the certificate is checked.
+        for declared, expected in ((None, True), (True, True), (False, False)):
+            with self.subTest(declared=declared):
+                self.assertEqual(verify_ssl_given(declared), expected)
+
+
+class Done(Exception):
+    """The module ended."""
+
+
+def verify_ssl_given(declared):
+    """Run main() with ``validate_certs`` declared (or not, for None); return the ``verify_ssl`` the API got."""
+    from ansible.module_utils import basic
+    from ansible.module_utils.common.text.converters import to_bytes
+
+    args = dict(api_host='pve.invalid', api_user='user@pve', api_token_id='name', api_token_secret='made-up',
+                node='node-a', vmid=101, storage='local', size_gb=8)
+    if declared is not None:
+        args['validate_certs'] = declared
+    seen = {}
+
+    def api(host, **kwargs):
+        seen.update(kwargs)
+        return Endpoint()
+
+    def done(self, **kwargs):
+        raise Done(kwargs)
+
+    patches = [
+        mock.patch.object(basic, '_ANSIBLE_ARGS', to_bytes(json.dumps({'ANSIBLE_MODULE_ARGS': args}))),
+        mock.patch.object(basic, '_ANSIBLE_PROFILE', 'legacy', create=True),
+        mock.patch.object(basic.AnsibleModule, 'exit_json', done),
+        mock.patch.object(basic.AnsibleModule, 'fail_json', done),
+        mock.patch.object(resize, 'ProxmoxAPI', api),
+    ]
+    for patch in patches:
+        patch.start()
+    try:
+        resize.main()
+    except Done as ended:
+        if 'verify_ssl' not in seen:
+            raise AssertionError('the API was never built: %s' % (ended,))
+    finally:
+        for patch in reversed(patches):
+            patch.stop()
+    return seen['verify_ssl']
 
 
 if __name__ == '__main__':

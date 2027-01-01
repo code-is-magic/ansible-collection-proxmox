@@ -47,6 +47,7 @@
 
 - name: Create LXC container
   when: not deployment_proxmox_lxc__exists
+  register: deployment_proxmox_lxc__create
   community.general.proxmox: &deployment_proxmox_lxc__container_info
     node: "{{ proxmox.node }}"
     api_host: "{{ proxmox.api_host }}"
@@ -85,6 +86,12 @@
     # Create, and nothing else: with the module's default (true) a container that took this vmid
     # since the read above would be UPDATED with this definition instead of refused.
     update: false
+
+# The module answers "already exists", unchanged, when a container took the vmid between the read
+# above and the create: that container is somebody else's, and must not be started below.
+- name: Refuse a vmid that was taken while the role was creating
+  ansible.builtin.include_tasks: created.yml
+  when: not deployment_proxmox_lxc__exists and not ansible_check_mode
 
 - name: Compute the drift between the declared and the live configuration
   # tasks/drift.yml is pure computation (no API), so molecule exercises the same file.
@@ -132,8 +139,23 @@
 # starting it after the gate that REQUIRES a lease is an impossible precondition — the role waited
 # ten times for an address that could not arrive, then failed with "it may not have booted".
 # Re-applying to an already-running guest never shows this; a genuinely NEW container always does.
+# Only the declared guest is started: the start looks the vmid up by itself, and would start
+# whatever holds it. A guest this run created is known by the create call's own answer (a new
+# guest has no name in the cluster's list for its first seconds, so a read would refuse it). One
+# that was there is read again. `node` keeps the call on the declared node.
+- name: Read the VMID again before the start
+  ansible.builtin.include_tasks: read_identity.yml
+  vars:
+    deployment_proxmox_lxc__validate_certs: "{{ proxmox.validate_certs | default(omit) }}"
+  when: deployment_proxmox_lxc__exists and not ansible_check_mode
+
+- name: Start only the declared guest
+  ansible.builtin.include_tasks: start_gate.yml
+  when: deployment_proxmox_lxc__exists and not ansible_check_mode
+
 - name: Ensure container is {{ deployment_proxmox_lxc__desired_state }}
   community.general.proxmox:
+    node: "{{ proxmox.node }}"
     api_host: "{{ proxmox.api_host }}"
     api_user: "{{ proxmox.user }}"
     api_token_id: "{{ proxmox.api_token_id }}"

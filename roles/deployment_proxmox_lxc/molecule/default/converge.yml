@@ -180,6 +180,10 @@
       - {name: unset confirmation, task: remove_confirmation.yml, expected: 'Set deployment_proxmox_lxc_remove_confirm to web:101'}
       - {name: wrong confirmation, task: remove_confirmation.yml, confirmation: 'web:102', expected: 'Set deployment_proxmox_lxc_remove_confirm to web:101'}
       - {name: right confirmation, task: remove_confirmation.yml, confirmation: 'web:101', expected: ''}
+      - {name: created, task: created.yml, created: {changed: true}, expected: ''}
+      - {name: taken during the create, task: created.yml, created: {changed: false, msg: 'VM with vmid 101 already exists'}, expected: 'Something else took the vmid'}
+      - {name: start the declared guest, task: start_gate.yml, identity: {state: match}, expected: ''}
+      - {name: nothing to start, task: start_gate.yml, identity: {state: absent}, expected: 'the declared guest is not there to start'}
   tasks:
     - name: Run each lifecycle case through the role's decision task
       ansible.builtin.include_tasks: lifecycle_case.yml

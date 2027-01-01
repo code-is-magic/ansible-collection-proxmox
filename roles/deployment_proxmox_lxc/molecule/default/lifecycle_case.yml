@@ -11,6 +11,8 @@
     deployment_proxmox_lxc__current_config: "{{ _lifecycle_case.config | default({'rootfs': _lifecycle_case.rootfs | default('local:vol,size=8G')}) }}"
     deployment_proxmox_lxc_remove_confirm: "{{ _lifecycle_case.confirmation | default('') }}"
     deployment_proxmox_lxc__disk: {}
+    deployment_proxmox_lxc__create: "{{ _lifecycle_case.created | default({}) }}"
+    deployment_proxmox_lxc__identity: "{{ _lifecycle_case.identity | default({}) }}"
 
 - name: Run the role's decision task
   block:
