@@ -177,6 +177,8 @@
       - {name: same size, task: disk_decision.yml, rootfs: 'local:vol,size=8G', expected: ''}
       - {name: unprivileged mismatch, task: privilege_decision.yml, config: {}, expected: 'unprivileged declared True, live False'}
       - {name: unprivileged match, task: privilege_decision.yml, config: {unprivileged: 1}, expected: ''}
+      - {name: unprivileged declared as text, task: privilege_decision.yml, container: {unprivileged: 'true'}, config: {unprivileged: 1}, expected: ''}
+      - {name: privileged declared as text, task: privilege_decision.yml, container: {unprivileged: 'false'}, config: {}, expected: ''}
       - {name: unset confirmation, task: remove_confirmation.yml, expected: 'Set deployment_proxmox_lxc_remove_confirm to web:101'}
       - {name: wrong confirmation, task: remove_confirmation.yml, confirmation: 'web:102', expected: 'Set deployment_proxmox_lxc_remove_confirm to web:101'}
       - {name: right confirmation, task: remove_confirmation.yml, confirmation: 'web:101', expected: ''}

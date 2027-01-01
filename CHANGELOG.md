@@ -11,6 +11,8 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.5.0] — 2027-01-01
+
 ### Added
 
 - `deployment_proxmox_lxc`: a removal entry point, `tasks_from: remove`. It needs `deployment_proxmox_lxc_remove_confirm` set to exactly `<hostname>:<vmid>`, stops the guest and destroys it with purge. A guest that is already absent changes nothing.
