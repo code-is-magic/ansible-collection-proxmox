@@ -14,7 +14,7 @@ import yaml  # ansible-core itself needs it
 DOCUMENTATION = r"""
 name: proxmox_access_plan
 short_description: Plan Proxmox access changes
-version_added: "1.5.0"
+version_added: "1.6.0"
 author: Richard Lynch (@Richard-Lynch)
 description:
   - Validates declared access and compares it with live state.
