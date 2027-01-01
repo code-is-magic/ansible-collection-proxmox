@@ -14,7 +14,7 @@ uses [Semantic Versioning](https://semver.org/).
 ### Added
 
 - `deployment_proxmox_lxc`: a removal entry point, `tasks_from: remove`. It needs `deployment_proxmox_lxc_remove_confirm` set to exactly `<hostname>:<vmid>`, stops the guest and destroys it with purge. A guest that is already absent changes nothing.
-- `deployment_proxmox_lxc`: a larger `storage_gb` grows the root volume through Proxmox's resize call, by the new module `lxc_rootfs_resize`, which waits for the task and reads the size back. It needs `proxmoxer` where the API tasks run.
+- `deployment_proxmox_lxc`: a larger `storage_gb` grows the root volume through Proxmox's resize call, by the new module `lxc_rootfs_resize`, which waits for the task and reads the size back. It needs `proxmoxer` where the API tasks run. It verifies the API's certificate unless `proxmox.validate_certs` is false: a caller that never declared it, and whose node has a certificate no public CA signed, must now say so or give the CA before it can grow a disk.
 - `deployment_proxmox_lxc`: `deployment_proxmox_lxc_container.unprivileged` (default true, as before) and `.pool` (on create only); `proxmox.validate_certs`; `deployment_proxmox_lxc_wait_for_ssh`, which with false ends the role once the guest is started, so that a caller can read its host key before the first SSH connection.
 - Filters `dpl_lxc_identity`, `dpl_lxc_disk`, `dpl_lxc_privilege` and `dpl_lxc_remove_confirmation`: the role's decisions, without an API.
 

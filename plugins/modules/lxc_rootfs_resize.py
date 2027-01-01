@@ -39,9 +39,10 @@ options:
   validate_certs:
     description:
       - Validate the API server certificate.
-      - The default is the one of C(community.proxmox)'s modules, which the role calls beside this one.
+      - The default verifies. C(community.proxmox)'s modules do not by default, so a caller whose node has a certificate
+        of its own cluster either gives its CA (C(REQUESTS_CA_BUNDLE)) or says false here.
     type: bool
-    default: false
+    default: true
   node:
     description: Node hosting the guest.
     type: str
@@ -64,9 +65,10 @@ options:
     default: 120
 attributes:
   check_mode:
+    description: In check mode the module reports that it would grow the volume and calls nothing.
     support: full
 author:
-  - Collection maintainers
+  - Richard Lynch (@Richard-Lynch)
 '''
 EXAMPLES = r'''
 - name: Grow root volume
@@ -142,7 +144,7 @@ def main():
             api_user=dict(type='str', required=True),
             api_token_id=dict(type='str', required=True),
             api_token_secret=dict(type='str', required=True, no_log=True),
-            validate_certs=dict(type='bool', default=False),
+            validate_certs=dict(type='bool', default=True),
             node=dict(type='str', required=True),
             vmid=dict(type='int', required=True),
             storage=dict(type='str', required=True),

@@ -29,7 +29,13 @@ class LifecycleTests(unittest.TestCase):
         for size in ("1G", "1024M", "1048576K", "0.0009765625T"):
             self.assertEqual(lxc_disk("local:vm-101-disk-0,size=" + size, "local", 1)["state"], "same")
         self.assertEqual(lxc_disk("local:vol,size=1G", "local", 2)["size"], "2G")
-        for rootfs, storage, desired in (("local:vol,size=2G", "local", 1), ("other:vol,size=1G", "local", 1), ("local:vol,size=?", "local", 1), ("local:vol", "local", 1)):
+        refused = (
+            ("local:vol,size=2G", "local", 1),  # a shrink
+            ("other:vol,size=1G", "local", 1),  # another storage
+            ("local:vol,size=?", "local", 1),  # a size nobody can read
+            ("local:vol", "local", 1),  # no size at all
+        )
+        for rootfs, storage, desired in refused:
             self.assertEqual(lxc_disk(rootfs, storage, desired)["state"], "refuse")
 
     def test_privilege(self):

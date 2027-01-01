@@ -59,8 +59,11 @@ absent" and touches nothing.
   not compared and not changed on a guest that exists.
 - `deployment_proxmox_lxc_container.password` and `.user` are optional. Without a
   password none is sent, and the guest is reached by `public_ssh_key` alone.
-- `proxmox.validate_certs`: passed to every API call when declared; omitted
-  otherwise, which is the modules' own default. `proxmox.password`, `.cluster` and
+- `proxmox.validate_certs`: passed to every API call when declared. When it is not
+  declared, the calls the role already made keep the `community.proxmox` default (no
+  verification), so an existing caller is not broken; the one new call, the disk
+  resize, verifies. Declare `true` (with the cluster's CA in `REQUESTS_CA_BUNDLE`
+  for the API tasks) to verify everywhere, which is what a new caller should do. `proxmox.password`, `.cluster` and
   `.is_primary` are accepted and no longer required: no task uses them.
 - `deployment_proxmox_lxc_wait_for_ssh` (default true). With false the role ends when
   the guest is started: no inventory refresh, no wait for an address, no `setup`, no
