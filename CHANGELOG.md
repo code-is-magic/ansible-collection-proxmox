@@ -11,12 +11,19 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [1.5.0] — 2027-01-01
+## [1.5.1] — 2027-01-01
+
+The role below was merged under 1.5.0 seconds after 1.5.0 had been released without it, so 1.5.0 does not hold it. This release does.
 
 ### Added
 
 - Role `proxmox_access`: converges declared lists of pools, roles with their privileges, users, ACL entries and API tokens, with `pveum` and `pvesh` as root on a node, so it needs no API credential. A second run changes nothing. A new token's secret is handed once, under `no_log`, to the caller's own save tasks and read back through the caller's check tasks before the role returns; if that fails, the token made a moment ago is removed again. A token that exists without a saved secret, or a saved secret without its token, stops the run before anything is changed. Nothing that is not declared is removed or changed, and no ACL entry is ever deleted.
 - `proxmox_access_plan` filter (with `proxmox_access_validate`, `proxmox_access_safe_tokens`, `proxmox_access_token_users` and `proxmox_access_save_tasks_refusals`): the role's decisions, as a pure function of the declaration and what the cluster answered.
+
+## [1.5.0] — 2027-01-01
+
+### Added
+
 - `deployment_proxmox_lxc`: a removal entry point, `tasks_from: remove`. It needs `deployment_proxmox_lxc_remove_confirm` set to exactly `<hostname>:<vmid>`, stops the guest and destroys it with purge. A guest that is already absent changes nothing.
 - `deployment_proxmox_lxc`: a larger `storage_gb` grows the root volume through Proxmox's resize call, by the new module `lxc_rootfs_resize`, which waits for the task and reads the size back. It needs `proxmoxer` where the API tasks run. It verifies the API's certificate unless `proxmox.validate_certs` is false, and so does every call of `remove`. The calls `main` always made keep the `community.proxmox` default when it is not declared (no verification before 2.0). So a caller that never declared it, and whose node has a certificate no public CA signed, must say so or give the CA before it can grow or remove.
 - `deployment_proxmox_lxc`: `deployment_proxmox_lxc_container.unprivileged` (default true, as before) and `.pool` (on create only); `proxmox.validate_certs`; `deployment_proxmox_lxc_wait_for_ssh`, which with false ends the role once the guest is started, so that a caller can read its host key before the first SSH connection.
