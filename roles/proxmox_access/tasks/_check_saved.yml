@@ -20,6 +20,9 @@
         file: "{{ proxmox_access_secret_check_tasks }}"
         apply:
           check_mode: false
+          # A host that cannot be reached would end the play with no rescue. Ignored, the answer
+          # stays unset, which is refused below like any other answer that is not a yes or a no.
+          ignore_unreachable: true
       vars:
         proxmox_access_token_id: "{{ _proxmox_access_token.user }}!{{ _proxmox_access_token.name }}"
 

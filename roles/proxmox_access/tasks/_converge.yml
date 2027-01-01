@@ -3,8 +3,9 @@
 
 - name: Read cluster access state
   ansible.builtin.command:
+    expand_argument_vars: false # a "$" or "~" in a declared value is kept as written
     argv: [pvesh, get, "{{ item }}", --output-format, json]
-  loop: [/pools, /access/roles, /access/users, /access/acl, /access/groups]
+  loop: [/pools, /access/roles, /access/users, /access/acl, /access/groups, /access/domains]
   register: _proxmox_access_reads
   changed_when: false
   check_mode: false
@@ -17,11 +18,13 @@
       users: "{{ _proxmox_access_reads.results[2].stdout | from_json }}"
       acls: "{{ _proxmox_access_reads.results[3].stdout | from_json }}"
       groups: "{{ _proxmox_access_reads.results[4].stdout | from_json }}"
+      realms: "{{ _proxmox_access_reads.results[5].stdout | from_json }}"
       tokens: {}
       saved: {}
 
 - name: List tokens for existing declared users
   ansible.builtin.command:
+    expand_argument_vars: false # a "$" or "~" in a declared value is kept as written
     argv: [pveum, user, token, list, "{{ item }}", --output-format, json]
   loop: "{{ _proxmox_access_declared | richard_lynch.proxmox.proxmox_access_token_users }}"
   when: item in (_proxmox_access_live.users | map(attribute='userid') | list)
@@ -56,8 +59,8 @@
 # A tasks file that Ansible cannot load fails where it is included, and a failure to load is not
 # caught by a rescue. Were that to happen after a token is made, the token would stay without a
 # saved secret. So the caller's save tasks are loaded once here, with every task skipped, before
-# anything is changed: a file that cannot be loaded stops the run now. A file or role that the
-# save tasks include in turn would not be loaded by that, so a save file that includes is refused.
+# anything is changed: a file that cannot be loaded stops the run now. What the save tasks import
+# is loaded with them; what they include would not be, so a save file that includes is refused.
 - name: Refuse save tasks that include other files or roles
   ansible.builtin.fail:
     msg: "{{ proxmox_access_secret_save_tasks | richard_lynch.proxmox.proxmox_access_save_tasks_refusals | join('\n') }}"

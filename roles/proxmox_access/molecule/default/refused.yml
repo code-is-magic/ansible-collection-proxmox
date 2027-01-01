@@ -19,7 +19,7 @@
       vars:
         proxmox_access_pools: "{{ _case.pools | default([]) }}"
         proxmox_access_roles: "{{ _case.roles | default([]) }}"
-        proxmox_access_users: []
+        proxmox_access_users: "{{ _case.users | default([]) }}"
         proxmox_access_tokens: "{{ _case.tokens | default([]) }}"
         proxmox_access_acls: "{{ _case.acls | default([]) }}"
         proxmox_access_secret_check_tasks: "{{ playbook_dir }}/files/{{ _case.check | default('check.yml') }}"

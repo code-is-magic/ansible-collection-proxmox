@@ -8,6 +8,7 @@
 
 - name: Create the token
   ansible.builtin.command:
+    expand_argument_vars: false # a "$" or "~" in a declared value is kept as written
     argv:
       - pveum
       - user
@@ -59,6 +60,9 @@
         file: "{{ proxmox_access_secret_save_tasks }}"
         apply:
           no_log: true # every task of the caller's file holds the secret
+          # A host that cannot be reached ends the play with neither rescue nor always. Ignored,
+          # the run goes on to the check below, which then says no, and the token is removed.
+          ignore_unreachable: true
       vars:
         proxmox_access_token_secret: "{{ (_proxmox_access_create.stdout | from_json).value }}"
       no_log: true # the include's own variables hold the secret
@@ -83,6 +87,7 @@
 
     - name: Remove the token made a moment ago, whose secret was not saved
       ansible.builtin.command:
+        expand_argument_vars: false # a "$" or "~" in a declared value is kept as written
         argv:
           - pveum
           - user

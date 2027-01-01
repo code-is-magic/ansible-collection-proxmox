@@ -179,17 +179,12 @@ def token_users(declared):
     return sorted(users)
 
 
+# The keys that load a file or a role only when the task runs. import_tasks and import_role are
+# not among them: Ansible loads what they name together with the file that holds them.
 INCLUDES = frozenset(
     prefix + name
     for prefix in ("", "ansible.builtin.", "ansible.legacy.")
-    for name in (
-        "include",
-        "include_tasks",
-        "include_role",
-        "import_tasks",
-        "import_role",
-        "import_playbook",
-    )
+    for name in ("include", "include_tasks", "include_role")
 )
 
 
@@ -203,10 +198,10 @@ _KeysOnly.add_multi_constructor("!", lambda loader, suffix, node: None)
 def save_tasks_refusals(path):
     """Why a caller's save tasks file cannot be proven loadable before a token is made.
 
-    The role loads the file once with every task skipped, which proves the file itself can be
-    loaded. A file or role that it includes in turn is not loaded by that, and a failure to load
-    it later, after the token is made, is caught by no rescue. So a save file must hold its tasks
-    itself. Only the keys of its tasks are read here, never a value.
+    The role loads the file once with every task skipped, which proves that the file, and what
+    it imports, can be loaded. A file or role that it includes is loaded only when that task runs,
+    and a failure to load it then, after the token is made, is caught by no rescue. So a save file
+    may import but not include. Only the keys of its tasks are read here, never a value.
     """
     if not isinstance(path, str) or not path.startswith("/"):
         return ["the secret save tasks file must be given as an absolute path"]
@@ -222,14 +217,22 @@ def save_tasks_refusals(path):
         return ["the secret save tasks file is not a list of tasks"]
     errors = []
 
+    def named(value):
+        """The module an `action` or `local_action` value names, in either way of writing it."""
+        if isinstance(value, dict):
+            value = value.get("module")
+        return value.split()[0] if isinstance(value, str) and value.split() else None
+
     def walk(entries):
         for task in entries:
             if not isinstance(task, dict):
                 errors.append("the secret save tasks file holds an entry that is not a task")
                 continue
-            for key in sorted(INCLUDES & set(task)):
+            used = INCLUDES & set(task)
+            used |= INCLUDES & {named(task.get("action")), named(task.get("local_action"))}
+            for key in sorted(used):
                 errors.append(
-                    "the secret save tasks file uses %s: it must hold its tasks itself" % key
+                    "the secret save tasks file uses %s: it may import, but not include" % key
                 )
             for part in ("block", "rescue", "always"):
                 if isinstance(task.get(part), list):
@@ -304,8 +307,12 @@ def proxmox_access_plan(declared, live):
             actions.append(dict(x, kind="role", action="create"))
         elif privileges(current.get("privs")) != set(x["privileges"]):
             actions.append(dict(x, kind="role", action="modify"))
+    realms = {x.get("realm") for x in live.get("realms", [])}
     for x in declared.get("users", []):
         if x["name"] not in users:
+            realm = x["name"].rsplit("@", 1)[1]
+            if realm not in realms:
+                errors.append("user %s has unknown realm %s" % (x["name"], realm))
             actions.append(dict(x, kind="user", action="create"))
     for x in declared.get("tokens", []):
         ident = x["user"] + "!" + x["name"]

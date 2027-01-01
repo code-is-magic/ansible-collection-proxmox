@@ -52,6 +52,7 @@ def new_cluster():
                 "privs": "VM.Audit,VM.PowerMgmt,Sys.Audit",
             }
         ],
+        "realms": [{"realm": "pam"}, {"realm": "pve"}],
         "saved": {"svc-example@pve!example": False},
     }
 
@@ -231,12 +232,22 @@ class Plan(unittest.TestCase):
             ],
         )
         # A cluster whose answer names no privilege cannot be checked: no role is made on a guess.
-        result = proxmox_access_plan(d, {"saved": {"svc-example@pve!example": False}})
+        result = proxmox_access_plan(d, dict(new_cluster(), roles=[]))
         self.assertEqual(
             result["refusals"],
             [
                 "the cluster's roles name no privilege, so the declared ones cannot be checked"
             ],
+        )
+
+    def test_new_user_of_a_realm_the_cluster_has_not_is_refused(self):
+        d = declaration()
+        d["users"] = [{"name": "svc-example@elsewhere"}]
+        d["tokens"] = []
+        d["acls"] = []
+        self.assertEqual(
+            proxmox_access_plan(d, new_cluster())["refusals"],
+            ["user svc-example@elsewhere has unknown realm elsewhere"],
         )
 
     def test_acl_paths_proxmox_would_refuse_are_refused_first(self):
@@ -357,16 +368,27 @@ class SaveTasks(unittest.TestCase):
         self.assertEqual(self.refusals(text), [])
 
     def test_an_include_anywhere_is_refused(self):
-        for key in ("include_tasks", "ansible.builtin.include_role", "import_tasks"):
-            text = "- block:\n    - name: x\n      %s: other.yml\n" % key
-            with self.subTest(key=key):
+        for key, text in (
+            ("include_tasks", "- block:\n    - include_tasks: other.yml\n"),
+            ("ansible.builtin.include_role", "- ansible.builtin.include_role: {name: x}\n"),
+            ("include", "- rescue:\n    - include: other.yml\n"),
+            ("ansible.builtin.include_tasks", "- action: ansible.builtin.include_tasks other.yml\n"),
+            ("include_role", "- action: {module: include_role, name: x}\n"),
+            ("include_tasks", "- local_action: include_tasks other.yml\n"),
+        ):
+            with self.subTest(key=key, text=text):
                 self.assertEqual(
                     self.refusals(text),
                     [
-                        "the secret save tasks file uses %s: it must hold its tasks itself"
+                        "the secret save tasks file uses %s: it may import, but not include"
                         % key
                     ],
                 )
+
+    def test_an_import_is_accepted(self):
+        for key in ("import_tasks", "ansible.builtin.import_role"):
+            with self.subTest(key=key):
+                self.assertEqual(self.refusals("- %s: other\n" % key), [])
 
     def test_what_is_not_a_readable_list_of_tasks_is_refused(self):
         self.assertEqual(

@@ -100,20 +100,24 @@ The role trusts the caller's task files: they are the caller's code and they hol
   Any other answer stops the run before anything is changed, and is not shown.
 - Both files must be loadable. The save file is loaded once, with every task skipped, before
   anything is changed, so a file Ansible cannot parse stops the run before a token is made.
-- The save file must be given as an absolute path and must hold its tasks itself: one that uses
-  `include_tasks`, `include_role`, `import_tasks` or `import_role` is refused before anything is
-  changed, because a file included in turn is not loaded beforehand, and a failure to load it
-  after the token is made could not be undone by the role.
+- The save file must be given as an absolute path, and may import (`import_tasks`, `import_role`)
+  but not include: one that uses `include_tasks` or `include_role` is refused before anything is
+  changed. What a file imports is loaded with it, beforehand; what it includes is loaded only when
+  that task runs, and a failure to load it after the token is made could not be undone by the
+  role. The same holds for a role you import: if its own tasks include, that is yours to know.
+- A host that either file cannot reach does not end the run: the role goes on, finds no yes from
+  the check, and stops (removing the token it made a moment ago, if it made one).
 - The role keeps nothing of either file's answers: `proxmox_access_secret_saved` is cleared after
   every check, and the failed task and result Ansible keeps are cleared after a save.
 
 ## What is refused before anything is changed
 
 A name that does not match its pattern, a duplicate, a built-in role declared, an ACL entry whose
-role, user, group or token neither exists nor is declared, an ACL path that Proxmox VE does not
+role, user, group or token neither exists nor is declared, a new user whose realm the cluster
+does not have, an ACL path that Proxmox VE does not
 accept (or one not written the way Proxmox stores it), a privilege that no role of the cluster
 holds, roles declared when the cluster's own roles name no privilege to check them against, a
-token without both task files, save tasks that include other files, and the three token cases
+token without both task files, save tasks that include (not import) other files or roles, and the three token cases
 above.
 
 To rotate a token, remove the token and its saved secret by hand, then run the

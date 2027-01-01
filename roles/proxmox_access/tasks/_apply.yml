@@ -1,18 +1,21 @@
 ---
 - name: Apply a pool action
   ansible.builtin.command:
+    expand_argument_vars: false # a "$" or "~" in a declared value is kept as written
     argv: "{{ ['pveum', 'pool', 'add', _proxmox_access_action.name] + (['--comment', _proxmox_access_action.comment] if _proxmox_access_action.comment is defined else []) }}"
   when: _proxmox_access_action.kind == 'pool' and not ansible_check_mode
   changed_when: true
 
 - name: Apply a role action
   ansible.builtin.command:
+    expand_argument_vars: false # a "$" or "~" in a declared value is kept as written
     argv: [pveum, role, "{{ 'add' if _proxmox_access_action.action == 'create' else 'modify' }}", "{{ _proxmox_access_action.name }}", --privs, "{{ _proxmox_access_action.privileges | join(' ') }}"]
   when: _proxmox_access_action.kind == 'role' and not ansible_check_mode
   changed_when: true
 
 - name: Apply a user action
   ansible.builtin.command:
+    expand_argument_vars: false # a "$" or "~" in a declared value is kept as written
     argv: "{{ ['pveum', 'user', 'add', _proxmox_access_action.name] + (['--comment', _proxmox_access_action.comment] if _proxmox_access_action.comment is defined else []) }}"
   when: _proxmox_access_action.kind == 'user' and not ansible_check_mode
   changed_when: true
@@ -29,6 +32,7 @@
 
 - name: Apply an ACL action
   ansible.builtin.command:
+    expand_argument_vars: false # a "$" or "~" in a declared value is kept as written
     argv: [pveum, acl, modify, "{{ _proxmox_access_action.path }}", "--{{ {'user': 'users', 'group': 'groups', 'token': 'tokens'}[_proxmox_access_action.type] }}", "{{ _proxmox_access_action.subject }}", --roles, "{{ _proxmox_access_action.role }}", --propagate, "{{ _proxmox_access_action.propagate | int | string }}"]
   when: _proxmox_access_action.kind == 'acl' and not ansible_check_mode
   changed_when: true

@@ -59,6 +59,8 @@ elif program == "pvesh" and args[:2] in (
     )
 elif program == "pvesh" and args[:2] == ["get", "/access/groups"]:
     answer(GROUPS)
+elif program == "pvesh" and args[:2] == ["get", "/access/domains"]:
+    answer([{"realm": "pam", "type": "pam"}, {"realm": "pve", "type": "pve"}])
 elif program == "pveum" and args[:2] == ["pool", "add"]:
     state["pools"].append({"poolid": args[2], "comment": option("--comment")})
     write()
