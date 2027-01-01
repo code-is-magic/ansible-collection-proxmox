@@ -15,7 +15,7 @@ argument_specs:
       - API credential. Reads everything and decides before it writes. Nothing that is not
       - declared is removed or changed, and no ACL entry is ever deleted.
       - 'Sets the fact proxmox_access_changes: what it did, with no secret.'
-    version_added: '1.6'
+    version_added: 1.5.1
     author: Collection maintainers
     options:
       proxmox_access_pools:

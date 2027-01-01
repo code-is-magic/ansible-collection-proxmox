@@ -11,7 +11,7 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [1.6.0] — 2027-01-01
+## [1.5.1] — 2027-01-01
 
 The role below was merged under 1.5.0 seconds after 1.5.0 had been released without it, so 1.5.0 does not hold it. This release does.
 
