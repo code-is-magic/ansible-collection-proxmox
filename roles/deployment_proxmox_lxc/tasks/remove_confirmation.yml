@@ -1,0 +1,13 @@
+---
+- name: Check the requested removal confirmation
+  ansible.builtin.set_fact:
+    deployment_proxmox_lxc__confirmation: >-
+      {{ deployment_proxmox_lxc_remove_confirm | default(none)
+         | richard_lynch.proxmox.dpl_lxc_remove_confirmation(
+             deployment_proxmox_lxc_container.hostname, deployment_proxmox_lxc_container.vmid) }}
+
+- name: Require an exact removal confirmation
+  ansible.builtin.assert:
+    that: deployment_proxmox_lxc__confirmation.state != 'refuse'
+    fail_msg: "{{ deployment_proxmox_lxc__confirmation.message }}"
+    quiet: true

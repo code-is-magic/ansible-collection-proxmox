@@ -9,14 +9,15 @@ ARGSPEC_PROXMOX = OptionSpec(
     type="dict",
     required=True,
     options={
-        "cluster": OptionSpec(type="str", required=True),
+        "cluster": OptionSpec(type="str", required=False),
         "node": OptionSpec(type="str", required=True),
         "user": OptionSpec(type="str", required=True),
-        "password": OptionSpec(type="str", required=True),
+        "password": OptionSpec(type="str", required=False),
         "api_host": OptionSpec(type="str", required=True),
         "api_token_id": OptionSpec(type="str", required=True),
         "api_token_secret": OptionSpec(type="str", required=True),
-        "is_primary": OptionSpec(type="bool", required=True),
+        "is_primary": OptionSpec(type="bool", required=False),
+        "validate_certs": OptionSpec(type="bool", required=False),
     },
 )
 
@@ -186,8 +187,10 @@ ARGSPEC_DEPLOYMENT_PROXMOX_LXC_CONTAINER = OptionSpec(
         "vmid": OptionSpec(type="str", required=True),
         "hostname": OptionSpec(type="str", required=True),
         "description": OptionSpec(type="str", required=True),
-        "user": OptionSpec(type="str", required=True),
-        "password": OptionSpec(type="str", required=True),
+        "user": OptionSpec(type="str", required=False),
+        "password": OptionSpec(type="str", required=False),
+        "unprivileged": OptionSpec(type="bool", required=False, default=True),
+        "pool": OptionSpec(type="str", required=False),
         # TODO move these into a proper nested "netif"
         "netif": OptionSpec(
             type="dict",
@@ -298,6 +301,8 @@ argument_specs = ArgumentSpecs(
             author=DEFAULT_AUTHOR,
             options={
                 "public_ssh_key": OptionSpec(type="str", required=True),
+                "deployment_proxmox_lxc_wait_for_ssh": OptionSpec(type="bool", required=False, default=True),
+                "deployment_proxmox_lxc_rename_from": OptionSpec(type="str", required=False),
                 # These drive the post-create wait for a new guest to appear in the dynamic
                 # inventory with an address. Declared here so they have real defaults and the
                 # resolver binds them before the wait loop and its failure message read them.
@@ -324,6 +329,21 @@ argument_specs = ArgumentSpecs(
                 "proxmox": ARGSPEC_PROXMOX,
                 "deployment_proxmox_lxc_template": ARGSPEC_DEPLOYMENT_PROXMOX_LXC_TEMPLATE,
                 "deployment_proxmox_lxc_container": ARGSPEC_DEPLOYMENT_PROXMOX_LXC_CONTAINER,
+            },
+        ),
+        "remove": ArgumentSpec(
+            short_description="Remove a confirmed LXC container",
+            version_added="1.5.0",
+            author=DEFAULT_AUTHOR,
+            options={
+                "proxmox": ARGSPEC_PROXMOX,
+                "deployment_proxmox_lxc_container": OptionSpec(
+                    type="dict", required=True, options={
+                        "vmid": OptionSpec(type="str", required=True),
+                        "hostname": OptionSpec(type="str", required=True),
+                    },
+                ),
+                "deployment_proxmox_lxc_remove_confirm": OptionSpec(type="str", required=False),
             },
         ),
     }

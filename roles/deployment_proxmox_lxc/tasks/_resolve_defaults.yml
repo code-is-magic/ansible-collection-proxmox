@@ -26,6 +26,7 @@
 
 - name: Resolve declared options over their generated defaults
   ansible.builtin.set_fact:
+    deployment_proxmox_lxc_wait_for_ssh: "{{ deployment_proxmox_lxc_wait_for_ssh | default(deployment_proxmox_lxc_wait_for_ssh__default) if deployment_proxmox_lxc_wait_for_ssh__default is defined else deployment_proxmox_lxc_wait_for_ssh | default(omit) }}"
     utils_verify_connection_retries: "{{ utils_verify_connection_retries | default(utils_verify_connection_retries__default) if utils_verify_connection_retries__default is defined else utils_verify_connection_retries | default(omit) }}"
     utils_verify_connection_delay: "{{ utils_verify_connection_delay | default(utils_verify_connection_delay__default) if utils_verify_connection_delay__default is defined else utils_verify_connection_delay | default(omit) }}"
     deployment_proxmox_lxc_template: "{{ deployment_proxmox_lxc_template | default(deployment_proxmox_lxc_template__default) if deployment_proxmox_lxc_template__default is defined else deployment_proxmox_lxc_template | default(omit) }}"
@@ -33,6 +34,7 @@
 
 - name: Rebind the defaults on a repeat call, ignoring this role's own leftover facts
   ansible.builtin.set_fact:
+    deployment_proxmox_lxc_wait_for_ssh: "{{ deployment_proxmox_lxc_wait_for_ssh__default if deployment_proxmox_lxc_wait_for_ssh__default is defined else deployment_proxmox_lxc_wait_for_ssh | default(omit) }}"
     utils_verify_connection_retries: "{{ utils_verify_connection_retries__default if utils_verify_connection_retries__default is defined else utils_verify_connection_retries | default(omit) }}"
     utils_verify_connection_delay: "{{ utils_verify_connection_delay__default if utils_verify_connection_delay__default is defined else utils_verify_connection_delay | default(omit) }}"
     deployment_proxmox_lxc_template: "{{ deployment_proxmox_lxc_template__default if deployment_proxmox_lxc_template__default is defined else deployment_proxmox_lxc_template | default(omit) }}"

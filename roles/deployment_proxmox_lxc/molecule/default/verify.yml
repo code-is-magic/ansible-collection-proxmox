@@ -99,6 +99,7 @@
         that:
           # The declared netif WITH the live hwaddr carried in is not drift.
           - "_m.in_sync.drift == []"
+          - "_m.rootfs_only.drift == []"
           # THE MAC CASE: a description-only drift must not touch net0 at all.
           - "_m.description_only.drift == ['description']"
           - "_m.description_only.netif == {}"
