@@ -74,7 +74,6 @@ class LifecycleTests(unittest.TestCase):
             self.assertIn("web:101", result["message"])
 
 
-
 class CertificateDefaults(unittest.TestCase):
     """Which API tasks verify the certificate when the caller declares nothing, read from the task files."""
 
