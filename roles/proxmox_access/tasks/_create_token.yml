@@ -1,0 +1,93 @@
+---
+# One new token. Proxmox prints its secret once, here, so the secret is saved through the caller's
+# tasks and read back before this file returns. If that fails in any way the token made a moment
+# ago is removed again: nobody holds its secret, so nobody can use it. Nothing else is ever removed.
+#
+# The secret lives only in the registered result of the create, which is cleared at the end, and in
+# the variable given to the caller's save tasks. It is never a fact, a message or an argument.
+
+- name: Create the token
+  ansible.builtin.command:
+    argv:
+      - pveum
+      - user
+      - token
+      - add
+      - "{{ _proxmox_access_action.user }}"
+      - "{{ _proxmox_access_action.name }}"
+      - --privsep
+      - "{{ _proxmox_access_action.privsep | int | string }}"
+      - --output-format
+      - json
+  register: _proxmox_access_create
+  changed_when: _proxmox_access_create.rc == 0
+  failed_when: false # the next task reports stderr; stdout is the secret and is never shown
+  no_log: true # stdout is the new token's secret
+
+- name: Stop when the token could not be created (nothing was made, nothing is removed)
+  ansible.builtin.fail:
+    msg: >-
+      Token {{ _proxmox_access_action.user }}!{{ _proxmox_access_action.name }} could not be created
+      (rc {{ _proxmox_access_create.rc }}): {{ _proxmox_access_create.stderr | default('') }}
+  when: _proxmox_access_create.rc != 0
+
+- name: Save the new secret and read it back, or remove the new token
+  vars:
+    proxmox_access_token_id: "{{ _proxmox_access_action.user }}!{{ _proxmox_access_action.name }}"
+  block:
+    - name: Require that Proxmox answered with a secret
+      ansible.builtin.assert:
+        that:
+          - (_proxmox_access_create.stdout | from_json).value is string
+          - (_proxmox_access_create.stdout | from_json).value | length > 0
+        quiet: true
+      no_log: true # the condition reads the secret
+
+    - name: Save the new secret through the caller's tasks
+      ansible.builtin.include_tasks:
+        file: "{{ proxmox_access_secret_save_tasks }}"
+        apply:
+          no_log: true # every task of the caller's file holds the secret
+      vars:
+        proxmox_access_token_secret: "{{ (_proxmox_access_create.stdout | from_json).value }}"
+      no_log: true # the include's own variables hold the secret
+
+    - name: Forget any earlier answer of the caller's
+      ansible.builtin.set_fact:
+        proxmox_access_secret_saved: null
+
+    - name: Ask the caller whether the secret is saved now
+      ansible.builtin.include_tasks:
+        file: "{{ proxmox_access_secret_check_tasks }}"
+
+    - name: Require that the secret is saved
+      ansible.builtin.assert:
+        that:
+          - proxmox_access_secret_saved is sameas true
+        quiet: true
+        fail_msg: The caller's check does not say that the new token's secret is saved.
+  rescue:
+    - name: Remove the token made a moment ago, whose secret was not saved
+      ansible.builtin.command:
+        argv:
+          - pveum
+          - user
+          - token
+          - remove
+          - "{{ _proxmox_access_action.user }}"
+          - "{{ _proxmox_access_action.name }}"
+      register: _proxmox_access_remove
+      changed_when: _proxmox_access_remove.rc == 0
+      failed_when: false # the next task says which of the two ends this is
+
+    - name: Stop, saying what is left
+      ansible.builtin.fail:
+        msg: >-
+          The secret of the new token {{ proxmox_access_token_id }} could not be saved.
+          {{ 'The token was removed; nothing is left half done.' if _proxmox_access_remove.rc == 0 else
+             'Removing it failed too: the token now exists without a saved secret and must be removed by hand.' }}
+  always:
+    - name: Forget the answer that held the secret
+      ansible.builtin.set_fact:
+        _proxmox_access_create: {}
+      no_log: true # the old value is the secret

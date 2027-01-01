@@ -1,0 +1,63 @@
+---
+- name: Read cluster access state
+  ansible.builtin.command:
+    argv: [pvesh, get, "{{ item }}", --output-format, json]
+  loop: [/pools, /access/roles, /access/users, /access/acl]
+  register: _proxmox_access_reads
+  changed_when: false
+  check_mode: false
+
+- name: Initialise token state
+  ansible.builtin.set_fact:
+    _proxmox_access_live:
+      pools: "{{ _proxmox_access_reads.results[0].stdout | from_json }}"
+      roles: "{{ _proxmox_access_reads.results[1].stdout | from_json }}"
+      users: "{{ _proxmox_access_reads.results[2].stdout | from_json }}"
+      acls: "{{ _proxmox_access_reads.results[3].stdout | from_json }}"
+      tokens: {}
+      saved: {}
+
+- name: List tokens for existing declared users
+  ansible.builtin.command:
+    argv: [pveum, user, token, list, "{{ item }}", --output-format, json]
+  loop: "{{ _proxmox_access_declared | richard_lynch.proxmox.proxmox_access_token_users }}"
+  when: item in (_proxmox_access_live.users | map(attribute='userid') | list)
+  register: _proxmox_access_token_reads
+  changed_when: false
+  check_mode: false
+
+- name: Collect token lists
+  ansible.builtin.set_fact:
+    _proxmox_access_live: "{{ _proxmox_access_live | combine({'tokens': _proxmox_access_live.tokens | combine({item.item: item.stdout | from_json})}) }}"
+  loop: "{{ _proxmox_access_token_reads.results }}"
+  when: item is not skipped
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: Check every declared secret
+  ansible.builtin.include_tasks: _check_saved.yml
+  loop: "{{ _proxmox_access_declared | richard_lynch.proxmox.proxmox_access_safe_tokens }}"
+  when: proxmox_access_secret_check_tasks | default('') | length > 0
+  loop_control:
+    loop_var: _proxmox_access_token
+    label: "{{ _proxmox_access_token.user }}!{{ _proxmox_access_token.name }}"
+
+- name: Plan all changes
+  ansible.builtin.set_fact:
+    _proxmox_access_plan: "{{ _proxmox_access_declared | richard_lynch.proxmox.proxmox_access_plan(_proxmox_access_live) }}"
+
+- name: Refuse unsafe plans before making changes
+  ansible.builtin.fail:
+    msg: "{{ _proxmox_access_plan.refusals | join('\n') }}"
+  when: _proxmox_access_plan.refusals | length > 0
+
+- name: Apply planned changes
+  ansible.builtin.include_tasks: _apply.yml
+  loop: "{{ _proxmox_access_plan.actions }}"
+  loop_control:
+    loop_var: _proxmox_access_action
+    label: "{{ _proxmox_access_action.kind }} {{ _proxmox_access_action.name | default(_proxmox_access_action.path | default('')) }}"
+
+- name: Record planned changes
+  ansible.builtin.set_fact:
+    proxmox_access_changes: "{{ _proxmox_access_plan.actions }}"

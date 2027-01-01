@@ -2,6 +2,7 @@ deployment_proxmox_lxc
 deployment_proxmox_vm
 intel_gpu_vaapi
 intel_media_driver_build
+proxmox_access
 proxmox_ci_access
 proxmox_ci_ssh_access
 proxmox_cloud_vm

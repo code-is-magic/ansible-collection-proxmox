@@ -1,0 +1,10 @@
+---
+- name: Save the secret
+  ansible.builtin.copy:
+    dest: "{{ _scratch }}/{{ proxmox_access_token_id }}"
+    content: "{{ proxmox_access_token_secret }}"
+    mode: '0600'
+  delegate_to: localhost
+  become: false
+  no_log: true
+  diff: false

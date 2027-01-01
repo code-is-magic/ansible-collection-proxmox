@@ -1,0 +1,18 @@
+---
+- name: Reset the caller's answer
+  ansible.builtin.set_fact:
+    proxmox_access_secret_saved: null
+
+- name: Ask the caller whether the token secret is saved
+  ansible.builtin.include_tasks:
+    file: "{{ proxmox_access_secret_check_tasks }}"
+    apply:
+      check_mode: false
+  vars:
+    proxmox_access_token_id: "{{ _proxmox_access_token.user }}!{{ _proxmox_access_token.name }}"
+
+- name: Collect the caller's answer
+  ansible.builtin.set_fact:
+    _proxmox_access_live: "{{ _proxmox_access_live | combine({'saved': _proxmox_access_live.saved | combine({_id: proxmox_access_secret_saved})}) }}"
+  vars:
+    _id: "{{ _proxmox_access_token.user }}!{{ _proxmox_access_token.name }}"

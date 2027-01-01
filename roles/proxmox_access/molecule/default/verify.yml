@@ -1,0 +1,185 @@
+---
+- name: Verify offline state
+  hosts: localhost
+  gather_facts: false
+  environment:
+    PATH: "{{ _scratch }}/bin:{{ lookup('ansible.builtin.env', 'PATH') }}"
+    ACCESS_SCRATCH: "{{ _scratch }}"
+  vars:
+    _scratch: /tmp/molecule-proxmox-access
+  tasks:
+    - name: Read cluster state
+      ansible.builtin.slurp:
+        src: "{{ _scratch }}/state.json"
+      register: _state_file
+
+    - name: Read calls
+      ansible.builtin.slurp:
+        src: "{{ _scratch }}/calls"
+      register: _calls_file
+
+    - name: Read saved secret
+      ansible.builtin.slurp:
+        src: "{{ _scratch }}/svc-example@pve!example"
+      register: _secret_file
+      no_log: true
+
+    - name: Assert state and calls
+      ansible.builtin.assert:
+        that:
+          - (_state_file.content | b64decode | from_json).pools | length == 1
+          - (_state_file.content | b64decode | from_json).roles | length == 3
+          - (_state_file.content | b64decode | from_json).users | length == 1
+          - (_state_file.content | b64decode | from_json).acls | length == 3
+          - "((_state_file.content | b64decode | from_json).pools | map(attribute='poolid') | list) == ['example-pool']"
+          - "((_state_file.content | b64decode | from_json).roles | map(attribute='roleid') | sort | list) == ['ExampleGuests', 'ExampleStorage', 'PVEAuditor']"
+          - "((_state_file.content | b64decode | from_json).users | map(attribute='userid') | list) == ['svc-example@pve']"
+          - "(_state_file.content | b64decode | from_json).tokens == {'svc-example@pve': [{'tokenid': 'example', 'privsep': 0}]}"
+          - (_secret_file.content | b64decode) == 'made-up-secret-0000-example'
+          - "'remove' not in (_calls_file.content | b64decode)"
+          - "'delete' not in (_calls_file.content | b64decode)"
+      no_log: true
+
+    - name: Exercise refusals and cleanup
+      ansible.builtin.include_tasks: refused.yml
+      loop:
+        - message: exists but its secret is not saved
+          check: check-false.yml
+          tokens: [{user: svc-example@pve, name: example, privsep: false}]
+        - message: remove or rename the saved one first
+          check: check-true.yml
+          tokens: [{user: svc-example@pve, name: absent}]
+        - message: privsep differs
+          tokens: [{user: svc-example@pve, name: example, privsep: true}]
+        - message: built-in role
+          roles: [{name: PVEAuditor, privileges: [VM.Audit]}]
+        - message: The token was removed
+          check: check-false.yml
+          save: save-fail.yml
+          tokens: [{user: svc-example@pve, name: newtoken}]
+        - message: The token was removed
+          check: check-false.yml
+          save: save-noop.yml
+          tokens: [{user: svc-example@pve, name: newtoken}]
+        - message: The token was removed
+          mode: invalid-json
+          check: check-false.yml
+          tokens: [{user: svc-example@pve, name: newtoken}]
+        - message: must be removed by hand
+          mode: remove-fail
+          remove_fails: true
+          check: check-false.yml
+          save: save-fail.yml
+          tokens: [{user: svc-example@pve, name: newtoken}]
+        - message: simulated creation failure
+          mode: create-fail
+          check: check-false.yml
+          tokens: [{user: svc-example@pve, name: newtoken}]
+      loop_control:
+        loop_var: _case
+        label: "{{ _case.message }}"
+
+    - name: Preview a new pool
+      ansible.builtin.include_role:
+        name: proxmox_access
+        apply:
+          check_mode: true
+      vars:
+        proxmox_access_pools: [{name: example-preview}]
+        proxmox_access_roles: []
+        proxmox_access_users: []
+        proxmox_access_tokens: []
+        proxmox_access_acls: []
+
+    - name: Read state after preview
+      ansible.builtin.slurp:
+        src: "{{ _scratch }}/state.json"
+      register: _preview_state
+
+    - name: Assert preview changed no cluster state
+      ansible.builtin.assert:
+        that:
+          - (_state_file.content | b64decode | from_json) == (_preview_state.content | b64decode | from_json)
+          - proxmox_access_changes | length == 1
+
+    - name: Add undeclared resources to the fixture
+      ansible.builtin.set_fact:
+        _extended_state: >-
+          {{ (_state_file.content | b64decode | from_json) | combine({
+            'pools': (_state_file.content | b64decode | from_json).pools + [{'poolid': 'extra-pool'}],
+            'roles': (_state_file.content | b64decode | from_json).roles + [{'roleid': 'ExtraRole', 'privs': 'VM.Audit'}],
+            'users': (_state_file.content | b64decode | from_json).users + [{'userid': 'extra@pve'}],
+            'tokens': (_state_file.content | b64decode | from_json).tokens | combine({'extra@pve': [{'tokenid': 'extra', 'privsep': 1}]}),
+            'acls': (_state_file.content | b64decode | from_json).acls + [{'path': '/', 'roleid': 'ExtraRole', 'type': 'user', 'ugid': 'extra@pve', 'propagate': 1}]
+          }) }}
+
+    - name: Write fixture state
+      ansible.builtin.copy:
+        content: "{{ _extended_state | to_json }}"
+        dest: "{{ _scratch }}/state.json"
+        mode: '0600'
+
+    - name: Change one declared role
+      ansible.builtin.include_role:
+        name: proxmox_access
+      vars:
+        proxmox_access_pools: []
+        proxmox_access_roles:
+          - {name: ExampleGuests, privileges: [VM.Audit, VM.PowerMgmt]}
+        proxmox_access_users: []
+        proxmox_access_tokens: []
+        proxmox_access_acls: []
+
+    - name: Read state after changing the role
+      ansible.builtin.slurp:
+        src: "{{ _scratch }}/state.json"
+      register: _changed_state
+
+    - name: Assert only that role changed
+      ansible.builtin.assert:
+        that:
+          - "(_changed_state.content | b64decode | from_json).pools == _extended_state.pools"
+          - "(_changed_state.content | b64decode | from_json).users == _extended_state.users"
+          - "(_changed_state.content | b64decode | from_json).tokens == _extended_state.tokens"
+          - "(_changed_state.content | b64decode | from_json).acls == _extended_state.acls"
+          - "((_changed_state.content | b64decode | from_json).roles | selectattr('roleid', 'equalto', 'ExtraRole') | list) == (_extended_state.roles | selectattr('roleid', 'equalto', 'ExtraRole') | list)"
+          - "((_changed_state.content | b64decode | from_json).roles | selectattr('roleid', 'equalto', 'ExampleGuests') | first).privs == 'VM.Audit,VM.PowerMgmt'"
+
+    - name: Start a fresh output-capture fixture
+      ansible.builtin.file:
+        path: /tmp/molecule-proxmox-access-output
+        state: absent
+
+    - name: Run a fresh converge with verbose output captured
+      ansible.builtin.command:
+        argv:
+          - ansible-playbook
+          - -vvv
+          - "{{ playbook_dir }}/converge.yml"
+          - -e
+          - _scratch=/tmp/molecule-proxmox-access-output
+      register: _verbose_run
+      changed_when: true
+      no_log: true
+
+    - name: Save the captured output
+      ansible.builtin.copy:
+        content: "{{ _verbose_run.stdout }}"
+        dest: /tmp/molecule-proxmox-access-output/output.txt
+        mode: '0600'
+      no_log: true
+      diff: false
+
+    - name: Read the fresh saved secret
+      ansible.builtin.slurp:
+        src: /tmp/molecule-proxmox-access-output/svc-example@pve!example
+      register: _fresh_secret
+      no_log: true
+
+    - name: Assert the secret is absent from verbose output
+      ansible.builtin.assert:
+        that:
+          - "'made-up-secret-0000-' not in _verbose_run.stdout"
+          - "'made-up-secret-0000-' not in _verbose_run.stderr"
+          - "'made-up-secret-0000-' in (_fresh_secret.content | b64decode)"
+      no_log: true

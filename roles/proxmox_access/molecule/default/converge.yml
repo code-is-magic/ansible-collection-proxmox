@@ -1,0 +1,41 @@
+---
+- name: Converge access offline
+  hosts: localhost
+  gather_facts: false
+  environment:
+    PATH: "{{ _scratch }}/bin:{{ lookup('ansible.builtin.env', 'PATH') }}"
+    ACCESS_SCRATCH: "{{ _scratch }}"
+  vars:
+    _scratch: /tmp/molecule-proxmox-access
+    proxmox_access_secret_check_tasks: "{{ playbook_dir }}/files/check.yml"
+    proxmox_access_secret_save_tasks: "{{ playbook_dir }}/files/save.yml"
+    proxmox_access_pools:
+      - {name: example-pool}
+    proxmox_access_roles:
+      - {name: ExampleGuests, privileges: [VM.Audit]}
+      - {name: ExampleStorage, privileges: [Datastore.Audit]}
+    proxmox_access_users:
+      - {name: svc-example@pve}
+    proxmox_access_tokens:
+      - {user: svc-example@pve, name: example, privsep: false}
+    proxmox_access_acls:
+      - {path: /pool/example-pool, role: ExampleGuests, type: user, subject: svc-example@pve}
+      - {path: /storage/example, role: ExampleStorage, type: user, subject: svc-example@pve}
+      - {path: /storage/example-two, role: PVEAuditor, type: token, subject: 'svc-example@pve!example'}
+  tasks:
+    - name: Create scratch directory
+      ansible.builtin.file:
+        path: "{{ _scratch }}/bin"
+        state: directory
+        mode: '0755'
+
+    - name: Install stand-in commands
+      ansible.builtin.copy:
+        src: files/cluster.py
+        dest: "{{ _scratch }}/bin/{{ item }}"
+        mode: '0755'
+      loop: [pveum, pvesh]
+
+    - name: Converge access
+      ansible.builtin.include_role:
+        name: proxmox_access

@@ -1,0 +1,14 @@
+---
+# AUTO-GENERATED defaults file — DO NOT EDIT.
+#
+# Source of truth: roles/proxmox_access/meta/argument_specs.py
+# Regenerate:      venv/bin/python tools/argspec/cli.py x generate proxmox_access
+#
+# Edits here are silently overwritten on the next generation.
+# Entrypoint:      main
+
+proxmox_access_pools__default: []
+proxmox_access_roles__default: []
+proxmox_access_users__default: []
+proxmox_access_tokens__default: []
+proxmox_access_acls__default: []

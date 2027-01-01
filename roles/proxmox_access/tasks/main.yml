@@ -1,0 +1,35 @@
+---
+- name: Resolve declared options over their generated defaults
+  ansible.builtin.include_tasks: _resolve_defaults.yml
+
+- name: Initialise the result and declaration
+  ansible.builtin.set_fact:
+    proxmox_access_changes: []
+    _proxmox_access_declared:
+      pools: "{{ proxmox_access_pools }}"
+      roles: "{{ proxmox_access_roles }}"
+      users: "{{ proxmox_access_users }}"
+      tokens: "{{ proxmox_access_tokens }}"
+      acls: "{{ proxmox_access_acls }}"
+      hooks:
+        check: "{{ proxmox_access_secret_check_tasks | default('') }}"
+        save: "{{ proxmox_access_secret_save_tasks | default('') }}"
+
+- name: Validate the declaration before using names in commands
+  ansible.builtin.set_fact:
+    _proxmox_access_validation: "{{ _proxmox_access_declared | richard_lynch.proxmox.proxmox_access_validate }}"
+
+- name: Refuse a declaration that is not valid, before anything is read
+  ansible.builtin.fail:
+    msg: "{{ _proxmox_access_validation | join('\n') }}"
+  when: _proxmox_access_validation | length > 0
+
+- name: Read and converge declared access
+  ansible.builtin.include_tasks: _converge.yml
+  when: >-
+    (proxmox_access_pools | length + proxmox_access_roles | length +
+     proxmox_access_users | length + proxmox_access_tokens | length + proxmox_access_acls | length) > 0
+
+- name: Report changes
+  ansible.builtin.debug:
+    var: proxmox_access_changes

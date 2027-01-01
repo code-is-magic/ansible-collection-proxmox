@@ -1,0 +1,60 @@
+---
+# AUTO-GENERATED argument spec — DO NOT EDIT.
+#
+# Source of truth: roles/proxmox_access/meta/argument_specs.py
+# Regenerate:      venv/bin/python tools/argspec/cli.py x generate proxmox_access
+#
+# Edits here are silently overwritten on the next generation. To change a value or its
+# documentation, change the OptionSpec in the source file above — descriptions there
+# are emitted as the comments in this file.
+argument_specs:
+  main:
+    short_description: Converge declared Proxmox access on a node
+    version_added: '1.5'
+    author: Collection maintainers
+    options:
+      proxmox_access_pools:
+        description:
+          - Pools to create.
+        type: list
+        required: false
+        default: []
+        elements: dict
+      proxmox_access_roles:
+        description:
+          - Roles and their exact privileges.
+        type: list
+        required: false
+        default: []
+        elements: dict
+      proxmox_access_users:
+        description:
+          - Users to create.
+        type: list
+        required: false
+        default: []
+        elements: dict
+      proxmox_access_tokens:
+        description:
+          - Tokens to create.
+        type: list
+        required: false
+        default: []
+        elements: dict
+      proxmox_access_acls:
+        description:
+          - ACL entries to add.
+        type: list
+        required: false
+        default: []
+        elements: dict
+      proxmox_access_secret_check_tasks:
+        description:
+          - Caller task file that checks a token secret.
+        type: str
+        required: false
+      proxmox_access_secret_save_tasks:
+        description:
+          - Caller task file that saves a token secret.
+        type: str
+        required: false

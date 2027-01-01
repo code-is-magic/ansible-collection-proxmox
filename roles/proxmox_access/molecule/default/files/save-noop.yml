@@ -1,0 +1,3 @@
+---
+- name: Simulate a save that stored nothing
+  ansible.builtin.meta: noop

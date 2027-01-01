@@ -11,6 +11,13 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.5.0] — 2027-01-01
+
+### Added
+
+- Role `proxmox_access`: converges declared lists of pools, roles with their privileges, users, ACL entries and API tokens, with `pveum` and `pvesh` as root on a node, so it needs no API credential. A second run changes nothing. A new token's secret is handed once, under `no_log`, to the caller's own save tasks and read back through the caller's check tasks before the role returns; if that fails, the token made a moment ago is removed again. A token that exists without a saved secret, or a saved secret without its token, stops the run before anything is changed. Nothing that is not declared is removed or changed, and no ACL entry is ever deleted.
+- `proxmox_access_plan` filter (with `proxmox_access_validate`, `proxmox_access_safe_tokens` and `proxmox_access_token_users`): the role's decisions, as a pure function of the declaration and what the cluster answered.
+
 ## [1.4.0] — 2026-12-30
 
 ### Added
