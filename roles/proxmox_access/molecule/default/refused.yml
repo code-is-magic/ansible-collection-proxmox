@@ -42,6 +42,20 @@
       - not (_case.remove_fails | default(false)) or (((_after.content | b64decode | from_json).tokens['svc-example@pve'] | selectattr('tokenid', 'equalto', 'newtoken') | list | length) == 1)
     fail_msg: "{{ _case.message }}: {{ _refusal }}"
 
+- name: Assert the role kept neither the caller's answer nor the answer that held the secret
+  ansible.builtin.assert:
+    that:
+      - proxmox_access_secret_saved | default(none) is none
+      - (_proxmox_access_create | default({})) == {}
+      - "'made-up-secret-0000-' not in (ansible_failed_result | default({}) | string)"
+      - "'made-up-secret-0000-' not in (ansible_failed_task | default({}) | string)"
+
+- name: Remove what a save that was then refused left in the stand-in store
+  ansible.builtin.file:
+    path: "{{ _scratch }}/{{ _case.saved_file }}"
+    state: absent
+  when: _case.saved_file is defined
+
 - name: Restore the fixture after a simulated cleanup failure
   ansible.builtin.copy:
     content: "{{ _before.content | b64decode }}"

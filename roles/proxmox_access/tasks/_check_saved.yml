@@ -1,42 +1,53 @@
 ---
-# Ask the caller whether one declared token's secret is saved. The answer must be true or false.
-# Anything else is refused before it is copied anywhere: a caller's tasks that answered with some
-# other value (a secret, by mistake) must not have it shown or kept by this role.
+# Ask the caller whether one token's secret is saved, and keep only a yes or a no.
+#
+# In:  _proxmox_access_token ({user, name}).
+# Out: _proxmox_access_saved_answer, true or false. Any other end is a failure of this file.
+#
+# The caller's own variable, proxmox_access_secret_saved, is cleared on every way out: tasks that
+# answered with some other value (a secret, by mistake), or failed after setting it, must not have
+# that value shown or kept by this role.
 
-- name: Reset the caller's answer
+- name: Forget earlier answers
   ansible.builtin.set_fact:
     proxmox_access_secret_saved: null
+    _proxmox_access_saved_answer: null
 
-- name: Ask the caller whether the token secret is saved
-  ansible.builtin.include_tasks:
-    file: "{{ proxmox_access_secret_check_tasks }}"
-    apply:
-      check_mode: false
-  vars:
-    proxmox_access_token_id: "{{ _proxmox_access_token.user }}!{{ _proxmox_access_token.name }}"
-
-- name: Take only a yes or a no from the caller
+- name: Ask the caller, and take only a yes or a no
   block:
+    - name: Ask the caller whether the token secret is saved
+      ansible.builtin.include_tasks:
+        file: "{{ proxmox_access_secret_check_tasks }}"
+        apply:
+          check_mode: false
+      vars:
+        proxmox_access_token_id: "{{ _proxmox_access_token.user }}!{{ _proxmox_access_token.name }}"
+
     - name: Require that the answer is true or false
       ansible.builtin.assert:
         that:
           - proxmox_access_secret_saved is boolean
         quiet: true
       no_log: true # a wrong answer may be anything, a secret too
-  rescue:
-    - name: Forget an answer that is neither
-      ansible.builtin.set_fact:
-        proxmox_access_secret_saved: null
-      no_log: true # the old value may be a secret
 
+    - name: Keep the yes or the no
+      ansible.builtin.set_fact:
+        _proxmox_access_saved_answer: "{{ proxmox_access_secret_saved }}"
+  rescue:
     - name: Stop, naming the token and the variable
       ansible.builtin.fail:
         msg: >-
-          The caller's check tasks did not set proxmox_access_secret_saved to true or false for the
-          token {{ _proxmox_access_token.user }}!{{ _proxmox_access_token.name }}. Nothing was changed.
+          The caller's check tasks failed, or did not set proxmox_access_secret_saved to true or
+          false, for the token {{ _proxmox_access_token.user }}!{{ _proxmox_access_token.name }}.
+          The failed task above says which.
+  always:
+    - name: Forget the caller's own answer on every way out
+      ansible.builtin.set_fact:
+        proxmox_access_secret_saved: null
+      no_log: true # the old value may be anything, a secret too
 
-- name: Collect the caller's answer
+- name: Record the yes or the no for the plan
   ansible.builtin.set_fact:
-    _proxmox_access_live: "{{ _proxmox_access_live | combine({'saved': _proxmox_access_live.saved | combine({_id: proxmox_access_secret_saved})}) }}"
+    _proxmox_access_live: "{{ _proxmox_access_live | combine({'saved': _proxmox_access_live.saved | combine({_id: _proxmox_access_saved_answer})}) }}"
   vars:
     _id: "{{ _proxmox_access_token.user }}!{{ _proxmox_access_token.name }}"

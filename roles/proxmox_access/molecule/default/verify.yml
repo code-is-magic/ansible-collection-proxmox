@@ -84,6 +84,22 @@
           pools: [{name: never-made}]
           roles: [{name: ExampleOther, privileges: [VM.NotKnownHere]}]
         - message: true or false
+          check: check-then-fail.yml
+          pools: [{name: never-made}]
+          tokens: [{user: svc-example@pve, name: newtoken}]
+        - message: has invalid path
+          pools: [{name: never-made}]
+          acls: [{path: /vms/not-a-vmid, role: ExampleGuests, type: user, subject: svc-example@pve}]
+        - message: it must hold its tasks itself
+          check: check-false.yml
+          save: save-includes.yml
+          pools: [{name: never-made}]
+          tokens: [{user: svc-example@pve, name: newtoken}]
+        - message: The token was removed
+          check: check-after-save-other.yml
+          tokens: [{user: svc-example@pve, name: aftersave}]
+          saved_file: svc-example@pve!aftersave
+        - message: true or false
           check: check-other.yml
           pools: [{name: never-made}]
           tokens: [{user: svc-example@pve, name: newtoken}]
@@ -181,6 +197,36 @@
           - "(_changed_state.content | b64decode | from_json).acls == _extended_state.acls"
           - "((_changed_state.content | b64decode | from_json).roles | selectattr('roleid', 'equalto', 'ExtraRole') | list) == (_extended_state.roles | selectattr('roleid', 'equalto', 'ExtraRole') | list)"
           - "((_changed_state.content | b64decode | from_json).roles | selectattr('roleid', 'equalto', 'ExampleGuests') | first).privs == 'VM.Audit,VM.PowerMgmt'"
+
+    # Save tasks may fail inside, rescue that themselves and then save. What Ansible keeps of the
+    # failed task must not leave the role, because it may hold the secret.
+    - name: Make a token whose save tasks fail once with the secret, then save
+      ansible.builtin.include_role:
+        name: proxmox_access
+      vars:
+        proxmox_access_pools: []
+        proxmox_access_roles: []
+        proxmox_access_users: []
+        proxmox_access_tokens: [{user: svc-example@pve, name: rescued}]
+        proxmox_access_acls: []
+        proxmox_access_secret_check_tasks: "{{ playbook_dir }}/files/check.yml"
+        proxmox_access_secret_save_tasks: "{{ playbook_dir }}/files/save-rescues.yml"
+
+    - name: Read that token's saved secret
+      ansible.builtin.slurp:
+        src: "{{ _scratch }}/svc-example@pve!rescued"
+      register: _rescued_secret
+      no_log: true
+
+    - name: Assert the secret was saved and nothing of the failed task is kept
+      ansible.builtin.assert:
+        that:
+          - "'made-up-secret-0000-' in (_rescued_secret.content | b64decode)"
+          - "'made-up-secret-0000-' not in (ansible_failed_result | default({}) | string)"
+          - "'made-up-secret-0000-' not in (ansible_failed_task | default({}) | string)"
+          - proxmox_access_secret_saved | default(none) is none
+          - (_proxmox_access_create | default({})) == {}
+      no_log: true
 
     - name: Start a fresh output-capture fixture
       ansible.builtin.file:

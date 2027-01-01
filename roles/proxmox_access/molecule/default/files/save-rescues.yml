@@ -1,0 +1,18 @@
+---
+# Save tasks that fail once with the secret in the message, rescue that themselves, and then save.
+- name: Fail once, then save
+  block:
+    - name: Fail with the secret in the message
+      ansible.builtin.fail:
+        msg: "Could not save {{ proxmox_access_token_secret }}"
+      no_log: true
+  rescue:
+    - name: Save the secret
+      ansible.builtin.copy:
+        dest: "{{ _scratch }}/{{ proxmox_access_token_id }}"
+        content: "{{ proxmox_access_token_secret }}"
+        mode: '0600'
+      delegate_to: localhost
+      become: false
+      no_log: true
+      diff: false

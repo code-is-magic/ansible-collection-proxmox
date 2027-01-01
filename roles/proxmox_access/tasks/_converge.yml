@@ -56,7 +56,15 @@
 # A tasks file that Ansible cannot load fails where it is included, and a failure to load is not
 # caught by a rescue. Were that to happen after a token is made, the token would stay without a
 # saved secret. So the caller's save tasks are loaded once here, with every task skipped, before
-# anything is changed: a file that cannot be loaded stops the run now.
+# anything is changed: a file that cannot be loaded stops the run now. A file or role that the
+# save tasks include in turn would not be loaded by that, so a save file that includes is refused.
+- name: Refuse save tasks that include other files or roles
+  ansible.builtin.fail:
+    msg: "{{ proxmox_access_secret_save_tasks | richard_lynch.proxmox.proxmox_access_save_tasks_refusals | join('\n') }}"
+  when:
+    - _proxmox_access_declared.tokens | length > 0
+    - proxmox_access_secret_save_tasks | richard_lynch.proxmox.proxmox_access_save_tasks_refusals | length > 0
+
 - name: Load the caller's save tasks without running any of them
   ansible.builtin.include_tasks:
     file: "{{ proxmox_access_secret_save_tasks }}"

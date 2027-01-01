@@ -8,13 +8,18 @@ from __future__ import annotations
 import copy
 import os
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(
     0, os.path.join(os.path.dirname(__file__), "..", "..", "plugins", "filter")
 )
 # The collection layout makes this a local import, after adding the plugin directory.
-from proxmox_access_plan import proxmox_access_plan, validate  # noqa: E402
+from proxmox_access_plan import (  # noqa: E402
+    proxmox_access_plan,
+    save_tasks_refusals,
+    validate,
+)
 
 
 def declaration():
@@ -34,6 +39,20 @@ def declaration():
             }
         ],
         "hooks": {"check": "check.yml", "save": "save.yml"},
+    }
+
+
+def new_cluster():
+    """A cluster with nothing of ours: only its administrator role, which holds every privilege."""
+    return {
+        "roles": [
+            {
+                "roleid": "Administrator",
+                "special": 1,
+                "privs": "VM.Audit,VM.PowerMgmt,Sys.Audit",
+            }
+        ],
+        "saved": {"svc-example@pve!example": False},
     }
 
 
@@ -61,9 +80,7 @@ class Plan(unittest.TestCase):
         self.assertEqual(proxmox_access_plan({}, {}), {"actions": [], "refusals": []})
 
     def test_absent_order_and_present(self):
-        result = proxmox_access_plan(
-            declaration(), {"saved": {"svc-example@pve!example": False}}
-        )
+        result = proxmox_access_plan(declaration(), new_cluster())
         self.assertEqual(result["refusals"], [])
         self.assertEqual(
             result["actions"],
@@ -213,13 +230,50 @@ class Plan(unittest.TestCase):
                 "role ExampleGuests has privilege VM.NotKnownHere, which no role of this cluster holds"
             ],
         )
-        # A cluster that answered with no privilege at all is not judged.
+        # A cluster whose answer names no privilege cannot be checked: no role is made on a guess.
+        result = proxmox_access_plan(d, {"saved": {"svc-example@pve!example": False}})
         self.assertEqual(
-            proxmox_access_plan(d, {"saved": {"svc-example@pve!example": False}})[
-                "refusals"
+            result["refusals"],
+            [
+                "the cluster's roles name no privilege, so the declared ones cannot be checked"
             ],
-            [],
         )
+
+    def test_acl_paths_proxmox_would_refuse_are_refused_first(self):
+        for path in (
+            "/vms/not-a-vmid",
+            "/vms/1",
+            "/pool/",
+            "//pool",
+            "/pool/../x",
+            "/storage/a/b",
+            "/nope",
+            "/sdn/zones/a/b/c",
+            "/storage/.x",
+            "/vms/100/",
+            "/pool/a\n",
+        ):
+            d = declaration()
+            d["acls"][0]["path"] = path
+            with self.subTest(path=path):
+                result = proxmox_access_plan(d, new_cluster())
+                self.assertEqual(result["refusals"], ["acls[0] has invalid path"])
+        for path in (
+            "/",
+            "/pool/example-pool",
+            "/pool/a/b",
+            "/storage/example",
+            "/vms/100",
+            "/sdn/zones/example/vnet0",
+            "/sdn/zones/example/vnet0/40",
+            "/nodes/example",
+            "/access/groups/example",
+            "/mapping/pci/example",
+        ):
+            d = declaration()
+            d["acls"][0]["path"] = path
+            with self.subTest(path=path):
+                self.assertEqual(proxmox_access_plan(d, new_cluster())["refusals"], [])
 
     def test_comments_and_each_bad_field(self):
         for kind, field, bad in (
@@ -278,9 +332,57 @@ class Plan(unittest.TestCase):
             self.assertIn(message, errors)
 
     def test_no_removal_action(self):
-        for state in ({"saved": {"svc-example@pve!example": False}}, live()):
+        for state in (new_cluster(), live()):
             for action in proxmox_access_plan(declaration(), state)["actions"]:
                 self.assertNotIn(action["action"], ("delete", "remove"))
+
+
+class SaveTasks(unittest.TestCase):
+    def refusals(self, text):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "save.yml")
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(text)
+            return save_tasks_refusals(path)
+
+    def test_tasks_of_its_own_are_accepted(self):
+        text = (
+            "- name: Save\n"
+            "  block:\n"
+            "    - example.store.save:\n"
+            "        value: !unsafe '{{ x }}'\n"
+            "  rescue:\n"
+            "    - ansible.builtin.debug: {msg: again}\n"
+        )
+        self.assertEqual(self.refusals(text), [])
+
+    def test_an_include_anywhere_is_refused(self):
+        for key in ("include_tasks", "ansible.builtin.include_role", "import_tasks"):
+            text = "- block:\n    - name: x\n      %s: other.yml\n" % key
+            with self.subTest(key=key):
+                self.assertEqual(
+                    self.refusals(text),
+                    [
+                        "the secret save tasks file uses %s: it must hold its tasks itself"
+                        % key
+                    ],
+                )
+
+    def test_what_is_not_a_readable_list_of_tasks_is_refused(self):
+        self.assertEqual(
+            save_tasks_refusals("save.yml"),
+            ["the secret save tasks file must be given as an absolute path"],
+        )
+        self.assertEqual(
+            save_tasks_refusals("/nowhere/save.yml"),
+            [
+                "the secret save tasks file cannot be read as a list of tasks: FileNotFoundError"
+            ],
+        )
+        self.assertEqual(
+            self.refusals("a: 1\n"),
+            ["the secret save tasks file is not a list of tasks"],
+        )
 
 
 if __name__ == "__main__":

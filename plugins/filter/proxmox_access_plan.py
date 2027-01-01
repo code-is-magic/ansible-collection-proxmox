@@ -9,6 +9,8 @@ __metaclass__ = type
 
 import re
 
+import yaml  # ansible-core itself needs it
+
 DOCUMENTATION = r"""
 name: proxmox_access_plan
 short_description: Plan Proxmox access changes
@@ -42,7 +44,20 @@ PATTERNS = {
     "user": r"[A-Za-z0-9][A-Za-z0-9._-]*@[A-Za-z][A-Za-z0-9.-]*",
     "token": r"[A-Za-z][A-Za-z0-9._-]*",
     "privilege": r"[A-Z][A-Za-z]*(\.[A-Za-z]+)*",
-    "path": r"/[A-Za-z0-9/._-]*",
+    # The ACL paths Proxmox VE accepts, in the one way each is written (no trailing slash, no empty
+    # or dotted step), so that a path Proxmox would refuse is refused here, before any write, and
+    # a path is never re-applied on every run because Proxmox stores it differently.
+    "path": (
+        r"/"
+        r"|/access(/(groups|realm)(/ID)?)?"
+        r"|/nodes(/ID)?"
+        r"|/pool(/ID(/ID){0,2})?"
+        r"|/storage(/ID)?"
+        r"|/vms(/[1-9][0-9]{2,8})?"
+        r"|/mapping(/[a-z]+(/ID)?)?"
+        r"|/sdn(/zones(/ID(/ID(/[1-9][0-9]{0,3})?)?)?)?"
+        r"|/sdn/(?!zones(/|$))[a-z]+(/ID)?"
+    ).replace("ID", r"[A-Za-z0-9][A-Za-z0-9._-]*"),
     "group": r"[A-Za-z0-9][A-Za-z0-9._-]*",
 }
 
@@ -164,6 +179,66 @@ def token_users(declared):
     return sorted(users)
 
 
+INCLUDES = frozenset(
+    prefix + name
+    for prefix in ("", "ansible.builtin.", "ansible.legacy.")
+    for name in (
+        "include",
+        "include_tasks",
+        "include_role",
+        "import_tasks",
+        "import_role",
+        "import_playbook",
+    )
+)
+
+
+class _KeysOnly(yaml.SafeLoader):
+    """Reads a tasks file for its keys. A tagged value (!vault, !unsafe) is not looked into."""
+
+
+_KeysOnly.add_multi_constructor("!", lambda loader, suffix, node: None)
+
+
+def save_tasks_refusals(path):
+    """Why a caller's save tasks file cannot be proven loadable before a token is made.
+
+    The role loads the file once with every task skipped, which proves the file itself can be
+    loaded. A file or role that it includes in turn is not loaded by that, and a failure to load
+    it later, after the token is made, is caught by no rescue. So a save file must hold its tasks
+    itself. Only the keys of its tasks are read here, never a value.
+    """
+    if not isinstance(path, str) or not path.startswith("/"):
+        return ["the secret save tasks file must be given as an absolute path"]
+    try:
+        with open(path, encoding="utf-8") as handle:
+            tasks = yaml.load(handle, Loader=_KeysOnly)  # noqa: S506 - a SafeLoader subclass
+    except (OSError, yaml.YAMLError) as error:
+        return [
+            "the secret save tasks file cannot be read as a list of tasks: %s"
+            % type(error).__name__
+        ]
+    if not isinstance(tasks, list):
+        return ["the secret save tasks file is not a list of tasks"]
+    errors = []
+
+    def walk(entries):
+        for task in entries:
+            if not isinstance(task, dict):
+                errors.append("the secret save tasks file holds an entry that is not a task")
+                continue
+            for key in sorted(INCLUDES & set(task)):
+                errors.append(
+                    "the secret save tasks file uses %s: it must hold its tasks itself" % key
+                )
+            for part in ("block", "rescue", "always"):
+                if isinstance(task.get(part), list):
+                    walk(task[part])
+
+    walk(tasks)
+    return sorted(set(errors))
+
+
 def truth(value, default=False):
     return default if value is None else value in (True, 1, "1")
 
@@ -206,11 +281,16 @@ def proxmox_access_plan(declared, live):
             actions.append(dict(x, kind="pool", action="create"))
     # Every privilege this cluster knows is held by one of its roles (its administrator role holds
     # them all), so a declared privilege that no role holds is refused here, before any write,
-    # and not by Proxmox halfway through. A cluster that answered with no privileges is not judged.
+    # and not by Proxmox halfway through. If the cluster's answer names no privilege at all, the
+    # check cannot be made, and no role is created or changed on a guess.
     known = set()
     for role in roles.values():
         known |= privileges(role.get("privs"))
     groups = {x.get("groupid") for x in live.get("groups", [])}
+    if declared.get("roles") and not known:
+        errors.append(
+            "the cluster's roles name no privilege, so the declared ones cannot be checked"
+        )
     for x in declared.get("roles", []):
         for unknown in sorted(set(x["privileges"]) - known) if known else []:
             errors.append(
@@ -287,4 +367,5 @@ class FilterModule(object):
             "proxmox_access_validate": validate,
             "proxmox_access_safe_tokens": safe_tokens,
             "proxmox_access_token_users": token_users,
+            "proxmox_access_save_tasks_refusals": save_tasks_refusals,
         }

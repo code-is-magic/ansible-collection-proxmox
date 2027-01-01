@@ -1,0 +1,4 @@
+---
+# Save tasks that include another file: refused, because that file is not loaded beforehand.
+- name: Save through another file
+  ansible.builtin.include_tasks: save.yml

@@ -93,16 +93,28 @@ The role trusts the caller's task files: they are the caller's code and they hol
   itself, a task *name* that contains the secret, a role or file it includes in turn, and any fact
   or registered variable it keeps are the caller's to get right. Put `no_log: true` on every task
   that holds the value, keep the value out of names, and keep nothing after saving.
+- Never put the secret in a failure message of your own. Ansible prints the message of a failed
+  task on its error line even when the task has `no_log: true` (seen in the offline scenario,
+  whose stand-in save tasks do exactly that to test what the role keeps).
 - The check file must only read, must work in check mode, and must answer with true or false.
   Any other answer stops the run before anything is changed, and is not shown.
 - Both files must be loadable. The save file is loaded once, with every task skipped, before
   anything is changed, so a file Ansible cannot parse stops the run before a token is made.
+- The save file must be given as an absolute path and must hold its tasks itself: one that uses
+  `include_tasks`, `include_role`, `import_tasks` or `import_role` is refused before anything is
+  changed, because a file included in turn is not loaded beforehand, and a failure to load it
+  after the token is made could not be undone by the role.
+- The role keeps nothing of either file's answers: `proxmox_access_secret_saved` is cleared after
+  every check, and the failed task and result Ansible keeps are cleared after a save.
 
 ## What is refused before anything is changed
 
 A name that does not match its pattern, a duplicate, a built-in role declared, an ACL entry whose
-role, user, group or token neither exists nor is declared, a privilege that no role of the cluster
-holds, a token without both task files, and the three token cases above. All are reported together.
+role, user, group or token neither exists nor is declared, an ACL path that Proxmox VE does not
+accept (or one not written the way Proxmox stores it), a privilege that no role of the cluster
+holds, roles declared when the cluster's own roles name no privilege to check them against, a
+token without both task files, save tasks that include other files, and the three token cases
+above.
 
 To rotate a token, remove the token and its saved secret by hand, then run the
 role again. Proxmox returns the secret only at creation.
