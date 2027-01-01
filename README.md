@@ -38,7 +38,7 @@ Galaxy v3 group as the only server. Use read-only access and keep credentials
 out of the project. Run this command once the release is available there.
 
 ```sh
-ansible-galaxy collection install richard_lynch.proxmox:1.4.0
+ansible-galaxy collection install richard_lynch.proxmox:1.5.0
 ```
 
 To pin the collection in `requirements.yml`, use
@@ -46,7 +46,7 @@ To pin the collection in `requirements.yml`, use
 ```yaml
 collections:
   - name: richard_lynch.proxmox
-    version: "1.4.0"
+    version: "1.5.0"
 ```
 
 To use public Ansible Galaxy instead, choose it explicitly as the only server.
@@ -56,7 +56,7 @@ Stop on a checksum mismatch.
 
 ### Recover from GitHub Releases
 
-From the GitHub release tagged `v1.4.0`, download `richard_lynch-proxmox-1.4.0.tar.gz`
+From the GitHub release tagged `v1.5.0`, download `richard_lynch-proxmox-1.5.0.tar.gz`
 and `SHA256SUMS` into an empty directory. Use the collection asset, never a source
 archive. Compare the SHA-256 with your independently reviewed release pin.
 The checksum file alone only checks the download.
@@ -70,7 +70,7 @@ With an empty collection path, run
 ```sh
 sha256sum --check --strict SHA256SUMS &&
 ansible-galaxy collection install --offline -p ./collections \
-  ./richard_lynch-proxmox-1.4.0.tar.gz \
+  ./richard_lynch-proxmox-1.5.0.tar.gz \
   ./ansible-posix-2.1.0.tar.gz \
   ./ansible-utils-6.0.0.tar.gz \
   ./community-general-13.5.2.tar.gz \

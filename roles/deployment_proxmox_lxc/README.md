@@ -136,7 +136,7 @@ netif, and runs the filters' stdlib unit tests
 lifecycle cases run the role's decision task files with the read of the guest given
 as a fixture: a match, a wrong type, node and name, a shrink, another storage, a grow,
 a privilege mismatch, and a removal without or with a wrong confirmation. The
-decisions and the resize module have stdlib unit tests
+decisions and the resize module have unit tests
 (`tests/unit/test_lxc_lifecycle.py`, `tests/unit/plugins/modules/`). No create,
 resize or removal is tested against a node. The
 fixed-point proof across both roles is in
