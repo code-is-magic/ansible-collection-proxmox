@@ -8,25 +8,22 @@
 # documentation, change the OptionSpec in the source file above — descriptions there
 # are emitted as the comments in this file.
 
-# Bind defaults on the first call; discard this role's facts on repeat calls.
+# Binds every declared option to its generated default, so a caller-supplied value
+# wins and an unsupplied one falls back rather than evaluating Undefined.
+#
+# Include this FIRST from every entrypoint:
+#   - ansible.builtin.include_tasks: _resolve_defaults.yml
+#
+# Role-specific setup logic belongs in tasks/setup_vars.yml, NOT here — this file is
+# overwritten on every generation.
+#
+# TWO BRANCHES, because `set_fact` persists for the whole play. A role invoked twice in
+# one play would otherwise see its OWN leftover facts on the second call, so a later
+# caller that omitted an option silently inherited the earlier caller's value instead of
+# the declared default. On a repeat call this ignores the role's own facts and rebinds
+# the defaults; an include-level `vars:` shadows the fact, so a value the caller DID
+# supply this time still wins. Roles called once per play only ever run the first branch.
+
+# No option declares a default, so there is nothing to bind.
 - name: Resolve declared options over their generated defaults
-  ansible.builtin.set_fact:
-    proxmox_access_pools: "{{ proxmox_access_pools | default(proxmox_access_pools__default) if proxmox_access_pools__default is defined else proxmox_access_pools | default(omit) }}"
-    proxmox_access_roles: "{{ proxmox_access_roles | default(proxmox_access_roles__default) if proxmox_access_roles__default is defined else proxmox_access_roles | default(omit) }}"
-    proxmox_access_users: "{{ proxmox_access_users | default(proxmox_access_users__default) if proxmox_access_users__default is defined else proxmox_access_users | default(omit) }}"
-    proxmox_access_tokens: "{{ proxmox_access_tokens | default(proxmox_access_tokens__default) if proxmox_access_tokens__default is defined else proxmox_access_tokens | default(omit) }}"
-    proxmox_access_acls: "{{ proxmox_access_acls | default(proxmox_access_acls__default) if proxmox_access_acls__default is defined else proxmox_access_acls | default(omit) }}"
-  when: not (_proxmox_access__argspec_resolved | default(false))
-
-- name: Rebind the defaults on a repeat call, ignoring this role's own leftover facts
-  ansible.builtin.set_fact:
-    proxmox_access_pools: "{{ proxmox_access_pools__default if proxmox_access_pools__default is defined else proxmox_access_pools | default(omit) }}"
-    proxmox_access_roles: "{{ proxmox_access_roles__default if proxmox_access_roles__default is defined else proxmox_access_roles | default(omit) }}"
-    proxmox_access_users: "{{ proxmox_access_users__default if proxmox_access_users__default is defined else proxmox_access_users | default(omit) }}"
-    proxmox_access_tokens: "{{ proxmox_access_tokens__default if proxmox_access_tokens__default is defined else proxmox_access_tokens | default(omit) }}"
-    proxmox_access_acls: "{{ proxmox_access_acls__default if proxmox_access_acls__default is defined else proxmox_access_acls | default(omit) }}"
-  when: _proxmox_access__argspec_resolved | default(false)
-
-- name: Record that this role has resolved its options in this play
-  ansible.builtin.set_fact:
-    _proxmox_access__argspec_resolved: true
+  ansible.builtin.meta: noop

@@ -1,4 +1,8 @@
 ---
+# Ask the caller whether one declared token's secret is saved. The answer must be true or false.
+# Anything else is refused before it is copied anywhere: a caller's tasks that answered with some
+# other value (a secret, by mistake) must not have it shown or kept by this role.
+
 - name: Reset the caller's answer
   ansible.builtin.set_fact:
     proxmox_access_secret_saved: null
@@ -10,6 +14,26 @@
       check_mode: false
   vars:
     proxmox_access_token_id: "{{ _proxmox_access_token.user }}!{{ _proxmox_access_token.name }}"
+
+- name: Take only a yes or a no from the caller
+  block:
+    - name: Require that the answer is true or false
+      ansible.builtin.assert:
+        that:
+          - proxmox_access_secret_saved is boolean
+        quiet: true
+      no_log: true # a wrong answer may be anything, a secret too
+  rescue:
+    - name: Forget an answer that is neither
+      ansible.builtin.set_fact:
+        proxmox_access_secret_saved: null
+      no_log: true # the old value may be a secret
+
+    - name: Stop, naming the token and the variable
+      ansible.builtin.fail:
+        msg: >-
+          The caller's check tasks did not set proxmox_access_secret_saved to true or false for the
+          token {{ _proxmox_access_token.user }}!{{ _proxmox_access_token.name }}. Nothing was changed.
 
 - name: Collect the caller's answer
   ansible.builtin.set_fact:

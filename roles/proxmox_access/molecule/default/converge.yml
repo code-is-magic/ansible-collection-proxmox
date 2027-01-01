@@ -29,9 +29,17 @@
         state: directory
         mode: '0755'
 
-    - name: Install stand-in commands
+    - name: Install the stand-in cluster
       ansible.builtin.copy:
         src: files/cluster.py
+        dest: "{{ _scratch }}/bin/cluster.py"
+        mode: '0644'
+
+    - name: Install pveum and pvesh, which hand their arguments to it
+      ansible.builtin.copy:
+        content: |
+          #!/bin/sh
+          exec "{{ ansible_playbook_python }}" "{{ _scratch }}/bin/cluster.py" {{ item }} "$@"
         dest: "{{ _scratch }}/bin/{{ item }}"
         mode: '0755'
       loop: [pveum, pvesh]

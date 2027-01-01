@@ -1,0 +1,7 @@
+---
+# A caller's save tasks that Ansible cannot load: one task with two actions.
+- name: Save the secret twice in one task
+  ansible.builtin.debug:
+    msg: never reached
+  ansible.builtin.command:
+    argv: ["true"]

@@ -1,8 +1,10 @@
 ---
+# Read, ask, plan, refuse, and only then write.
+
 - name: Read cluster access state
   ansible.builtin.command:
     argv: [pvesh, get, "{{ item }}", --output-format, json]
-  loop: [/pools, /access/roles, /access/users, /access/acl]
+  loop: [/pools, /access/roles, /access/users, /access/acl, /access/groups]
   register: _proxmox_access_reads
   changed_when: false
   check_mode: false
@@ -14,6 +16,7 @@
       roles: "{{ _proxmox_access_reads.results[1].stdout | from_json }}"
       users: "{{ _proxmox_access_reads.results[2].stdout | from_json }}"
       acls: "{{ _proxmox_access_reads.results[3].stdout | from_json }}"
+      groups: "{{ _proxmox_access_reads.results[4].stdout | from_json }}"
       tokens: {}
       saved: {}
 
@@ -37,7 +40,6 @@
 - name: Check every declared secret
   ansible.builtin.include_tasks: _check_saved.yml
   loop: "{{ _proxmox_access_declared | richard_lynch.proxmox.proxmox_access_safe_tokens }}"
-  when: proxmox_access_secret_check_tasks | default('') | length > 0
   loop_control:
     loop_var: _proxmox_access_token
     label: "{{ _proxmox_access_token.user }}!{{ _proxmox_access_token.name }}"
@@ -50,6 +52,18 @@
   ansible.builtin.fail:
     msg: "{{ _proxmox_access_plan.refusals | join('\n') }}"
   when: _proxmox_access_plan.refusals | length > 0
+
+# A tasks file that Ansible cannot load fails where it is included, and a failure to load is not
+# caught by a rescue. Were that to happen after a token is made, the token would stay without a
+# saved secret. So the caller's save tasks are loaded once here, with every task skipped, before
+# anything is changed: a file that cannot be loaded stops the run now.
+- name: Load the caller's save tasks without running any of them
+  ansible.builtin.include_tasks:
+    file: "{{ proxmox_access_secret_save_tasks }}"
+    apply:
+      when: false
+      no_log: true # as when they run for real
+  when: _proxmox_access_plan.actions | selectattr('kind', 'equalto', 'token') | list | length > 0
 
 - name: Apply planned changes
   ansible.builtin.include_tasks: _apply.yml

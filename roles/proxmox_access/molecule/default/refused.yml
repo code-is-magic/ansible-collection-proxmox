@@ -17,11 +17,11 @@
           environment:
             ACCESS_MODE: "{{ _case.mode | default('') }}"
       vars:
-        proxmox_access_pools: []
+        proxmox_access_pools: "{{ _case.pools | default([]) }}"
         proxmox_access_roles: "{{ _case.roles | default([]) }}"
         proxmox_access_users: []
         proxmox_access_tokens: "{{ _case.tokens | default([]) }}"
-        proxmox_access_acls: []
+        proxmox_access_acls: "{{ _case.acls | default([]) }}"
         proxmox_access_secret_check_tasks: "{{ playbook_dir }}/files/{{ _case.check | default('check.yml') }}"
         proxmox_access_secret_save_tasks: "{{ playbook_dir }}/files/{{ _case.save | default('save.yml') }}"
   rescue:

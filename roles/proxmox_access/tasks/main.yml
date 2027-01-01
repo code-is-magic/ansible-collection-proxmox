@@ -1,4 +1,11 @@
 ---
+# proxmox_access: converge declared pools, roles, users, ACL entries and API tokens, as root on a
+# node, with pveum and pvesh. Everything is read and decided before anything is written; the
+# decisions are the filter proxmox_access_plan. Nothing that is not declared is removed or changed.
+#
+# The five lists are read where they are used and never set as facts here, so a second call in one
+# play sees the caller's variables again, not this role's leftovers.
+
 - name: Resolve declared options over their generated defaults
   ansible.builtin.include_tasks: _resolve_defaults.yml
 
@@ -6,11 +13,11 @@
   ansible.builtin.set_fact:
     proxmox_access_changes: []
     _proxmox_access_declared:
-      pools: "{{ proxmox_access_pools }}"
-      roles: "{{ proxmox_access_roles }}"
-      users: "{{ proxmox_access_users }}"
-      tokens: "{{ proxmox_access_tokens }}"
-      acls: "{{ proxmox_access_acls }}"
+      pools: "{{ proxmox_access_pools | default([]) }}"
+      roles: "{{ proxmox_access_roles | default([]) }}"
+      users: "{{ proxmox_access_users | default([]) }}"
+      tokens: "{{ proxmox_access_tokens | default([]) }}"
+      acls: "{{ proxmox_access_acls | default([]) }}"
       hooks:
         check: "{{ proxmox_access_secret_check_tasks | default('') }}"
         save: "{{ proxmox_access_secret_save_tasks | default('') }}"
@@ -27,8 +34,9 @@
 - name: Read and converge declared access
   ansible.builtin.include_tasks: _converge.yml
   when: >-
-    (proxmox_access_pools | length + proxmox_access_roles | length +
-     proxmox_access_users | length + proxmox_access_tokens | length + proxmox_access_acls | length) > 0
+    (_proxmox_access_declared.pools | length + _proxmox_access_declared.roles | length +
+     _proxmox_access_declared.users | length + _proxmox_access_declared.tokens | length +
+     _proxmox_access_declared.acls | length) > 0
 
 - name: Report changes
   ansible.builtin.debug:

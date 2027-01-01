@@ -1,0 +1,6 @@
+---
+# A caller's check that answers with something that is neither true nor false.
+- name: Answer with a text
+  ansible.builtin.set_fact:
+    proxmox_access_secret_saved: made-up-secret-0000-answer
+  no_log: true

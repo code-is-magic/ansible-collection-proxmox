@@ -4,11 +4,7 @@
 # Source of truth: roles/proxmox_access/meta/argument_specs.py
 # Regenerate:      venv/bin/python tools/argspec/cli.py x generate proxmox_access
 #
-# Edits here are silently overwritten on the next generation.
+# Edits here are silently overwritten on the next generation. To change a value or its
+# documentation, change the OptionSpec in the source file above — descriptions there
+# are emitted as the comments in this file.
 # Entrypoint:      main
-
-proxmox_access_pools__default: []
-proxmox_access_roles__default: []
-proxmox_access_users__default: []
-proxmox_access_tokens__default: []
-proxmox_access_acls__default: []

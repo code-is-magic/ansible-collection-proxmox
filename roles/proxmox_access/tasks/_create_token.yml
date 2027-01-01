@@ -78,7 +78,16 @@
           - "{{ _proxmox_access_action.name }}"
       register: _proxmox_access_remove
       changed_when: _proxmox_access_remove.rc == 0
-      failed_when: false # the next task says which of the two ends this is
+      failed_when: false # the last task here says which of the two ends this is
+
+    # Ansible keeps the failed task and its result for the caller's own rescue. The task that
+    # failed may be one that held the secret, so both are replaced before the role ends.
+    - name: Forget the failed task and its result, which may hold the secret
+      ansible.builtin.set_fact:
+        ansible_failed_task: {}
+        ansible_failed_result:
+          msg: The secret of a new token could not be saved.
+      no_log: true # the old values may hold the secret
 
     - name: Stop, saying what is left
       ansible.builtin.fail:

@@ -85,7 +85,30 @@ token in a controller directory that already exists and is private:
   diff: false
 ```
 
-To rotate a token, manually remove the token and its saved secret, then run the
-role again. Preserve the file securely; Proxmox returns the secret only at
-creation. The unit tests exercise the pure planner. The Molecule scenario runs
-offline against stand-in node commands; a real node still needs verification.
+## What the two task files must do themselves
+
+The role trusts the caller's task files: they are the caller's code and they hold the secret.
+
+- The role applies `no_log` to the tasks of the save file, but a task that sets `no_log: false`
+  itself, a task *name* that contains the secret, a role or file it includes in turn, and any fact
+  or registered variable it keeps are the caller's to get right. Put `no_log: true` on every task
+  that holds the value, keep the value out of names, and keep nothing after saving.
+- The check file must only read, must work in check mode, and must answer with true or false.
+  Any other answer stops the run before anything is changed, and is not shown.
+- Both files must be loadable. The save file is loaded once, with every task skipped, before
+  anything is changed, so a file Ansible cannot parse stops the run before a token is made.
+
+## What is refused before anything is changed
+
+A name that does not match its pattern, a duplicate, a built-in role declared, an ACL entry whose
+role, user, group or token neither exists nor is declared, a privilege that no role of the cluster
+holds, a token without both task files, and the three token cases above. All are reported together.
+
+To rotate a token, remove the token and its saved secret by hand, then run the
+role again. Proxmox returns the secret only at creation.
+
+## Testing
+
+`tests/unit/test_proxmox_access_plan.py` covers every decision of the plan. The scenario in
+`molecule/default` runs the role offline against stand-ins for `pveum` and `pvesh`. No test uses a
+node: what a real cluster answers is proven by the first real run.

@@ -28,11 +28,11 @@
       ansible.builtin.assert:
         that:
           - (_state_file.content | b64decode | from_json).pools | length == 1
-          - (_state_file.content | b64decode | from_json).roles | length == 3
+          - (_state_file.content | b64decode | from_json).roles | length == 4
           - (_state_file.content | b64decode | from_json).users | length == 1
           - (_state_file.content | b64decode | from_json).acls | length == 3
           - "((_state_file.content | b64decode | from_json).pools | map(attribute='poolid') | list) == ['example-pool']"
-          - "((_state_file.content | b64decode | from_json).roles | map(attribute='roleid') | sort | list) == ['ExampleGuests', 'ExampleStorage', 'PVEAuditor']"
+          - "((_state_file.content | b64decode | from_json).roles | map(attribute='roleid') | sort | list) == ['Administrator', 'ExampleGuests', 'ExampleStorage', 'PVEAuditor']"
           - "((_state_file.content | b64decode | from_json).users | map(attribute='userid') | list) == ['svc-example@pve']"
           - "(_state_file.content | b64decode | from_json).tokens == {'svc-example@pve': [{'tokenid': 'example', 'privsep': 0}]}"
           - (_secret_file.content | b64decode) == 'made-up-secret-0000-example'
@@ -75,9 +75,46 @@
           mode: create-fail
           check: check-false.yml
           tokens: [{user: svc-example@pve, name: newtoken}]
+        # Each of the next three would fail halfway on a real node; here it is refused first, so the
+        # pool declared beside it is never made.
+        - message: unknown group missing-group
+          pools: [{name: never-made}]
+          acls: [{path: /pool/example-pool, role: ExampleGuests, type: group, subject: missing-group}]
+        - message: which no role of this cluster holds
+          pools: [{name: never-made}]
+          roles: [{name: ExampleOther, privileges: [VM.NotKnownHere]}]
+        - message: true or false
+          check: check-other.yml
+          pools: [{name: never-made}]
+          tokens: [{user: svc-example@pve, name: newtoken}]
       loop_control:
         loop_var: _case
         label: "{{ _case.message }}"
+
+    # Save tasks that Ansible cannot load end the whole play (no rescue catches that), so this case
+    # is a play of its own. It must end before the token, or the pool beside it, is made.
+    - name: Run a declaration whose save tasks cannot be loaded
+      ansible.builtin.command:
+        argv:
+          - ansible-playbook
+          - "{{ playbook_dir }}/broken_save.yml"
+          - -e
+          - "_scratch={{ _scratch }}"
+      register: _broken_run
+      changed_when: false
+      failed_when: false # the next task judges it
+
+    - name: Read state after that run
+      ansible.builtin.slurp:
+        src: "{{ _scratch }}/state.json"
+      register: _broken_state
+
+    - name: Assert it stopped before anything was changed
+      ansible.builtin.assert:
+        that:
+          - _broken_run.rc != 0
+          - "'conflicting action statements' in (_broken_run.stdout ~ _broken_run.stderr)"
+          - (_state_file.content | b64decode | from_json) == (_broken_state.content | b64decode | from_json)
 
     - name: Preview a new pool
       ansible.builtin.include_role:

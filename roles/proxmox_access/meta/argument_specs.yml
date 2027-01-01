@@ -9,52 +9,57 @@
 # are emitted as the comments in this file.
 argument_specs:
   main:
-    short_description: Converge declared Proxmox access on a node
+    short_description: Converge declared Proxmox pools, roles, users, ACL entries and API tokens
+    description:
+      - Runs as root on a Proxmox VE node and uses only pveum and pvesh there, so it needs no
+      - API credential. Reads everything and decides before it writes. Nothing that is not
+      - declared is removed or changed, and no ACL entry is ever deleted.
+      - 'Sets the fact proxmox_access_changes: what it did, with no secret.'
     version_added: '1.5'
     author: Collection maintainers
     options:
       proxmox_access_pools:
         description:
-          - Pools to create.
+          - 'Resource pools, created when absent: `name`, and an optional `comment` used at creation only.'
         type: list
         required: false
-        default: []
         elements: dict
       proxmox_access_roles:
         description:
-          - Roles and their exact privileges.
+          - "Roles: `name` and `privileges`. A declared role's privileges are made exactly these,"
+          - which can narrow it. A built-in role cannot be declared.
         type: list
         required: false
-        default: []
         elements: dict
       proxmox_access_users:
         description:
-          - Users to create.
+          - 'Users, created when absent: `name` (`user@realm`), and an optional `comment` used at creation only.'
         type: list
         required: false
-        default: []
         elements: dict
       proxmox_access_tokens:
         description:
-          - Tokens to create.
+          - 'API tokens, created when absent: `user`, `name`, and `privsep` (default true).'
+          - Needs both task files below.
         type: list
         required: false
-        default: []
         elements: dict
       proxmox_access_acls:
         description:
-          - ACL entries to add.
+          - 'ACL entries, added when absent: `path`, `role`, `type` (user, group or token), `subject`,'
+          - and `propagate` (default true). None is ever deleted.
         type: list
         required: false
-        default: []
         elements: dict
       proxmox_access_secret_check_tasks:
         description:
-          - Caller task file that checks a token secret.
+          - "Path of the caller's tasks file that says whether a token's secret is saved: it gets"
+          - '`proxmox_access_token_id` and must set the fact `proxmox_access_secret_saved` to true or false.'
         type: str
         required: false
       proxmox_access_secret_save_tasks:
         description:
-          - Caller task file that saves a token secret.
+          - "Path of the caller's tasks file that saves a new token's secret: it gets"
+          - '`proxmox_access_token_id` and `proxmox_access_token_secret`.'
         type: str
         required: false
