@@ -20,7 +20,7 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- `deployment_proxmox_lxc` refuses a vmid outside 100 to 999999999 and an empty hostname, its create call no longer updates a container that already holds the vmid, and it fails when that call made nothing, before anything is started. The start names the declared node.
+- `deployment_proxmox_lxc` refuses a vmid outside 100 to 999999999 and an empty hostname, its create call no longer updates a container that already holds the vmid, and it fails when that call made nothing, before anything is started. A guest that was already there is read again before it is started or restarted, and the start names the declared node.
 - `deployment_proxmox_lxc` refuses a vmid that anything but the declared guest holds: a VM, a container on another node, or one with another name. It used to read the first two as absent and to rename the third. A rename now needs `deployment_proxmox_lxc_rename_from` set to the current name.
 - `deployment_proxmox_lxc` refuses a live guest whose privilege mode differs from the declared one. Declare `unprivileged: false` for a guest that is privileged on purpose.
 - `deployment_proxmox_lxc` no longer sends `rootfs` in a config update, and refuses a smaller `storage_gb` and another `storage`. A larger size alone no longer restarts a running guest.

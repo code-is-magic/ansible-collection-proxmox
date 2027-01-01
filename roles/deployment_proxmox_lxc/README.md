@@ -32,9 +32,10 @@ that role reboot the guest again.
 
 ## What the role refuses
 
-The refusals of `main` happen before anything is created, changed or started, but
-for one: a vmid that something else took during the create. A removal reads twice,
-and a refusal at its second read does not undo the stop that already happened.
+The first refusals happen before anything is created, changed, started or removed.
+A later one (a vmid taken during the create, the read before a start, the second
+read of a removal) stops the run where it is and does not undo an update, a resize
+or a stop that already happened.
 
 - **A vmid held by anything but this guest.** The holder must be an LXC on
   `proxmox.node` whose name is the declared hostname. A VM, a container on another
@@ -45,9 +46,9 @@ and a refusal at its second read does not undo the stop that already happened.
   name are refused before anything is read: the modules take a vmid of 0 as none at
   all and then find a guest by its name. The create call never updates, and the
   role fails when it made nothing, so a container that took the vmid after the read
-  is neither given this definition nor started. The start names the node, so it
-  cannot follow the vmid to another one. Between the read and the start of a guest
-  that was already there, nothing checks it again.
+  is neither given this definition nor started. A guest that was already there
+  is read again before it is started or restarted, with the certificate setting of
+  the entry point's other calls, and the start names the node.
 - **A privilege mode that differs.** `deployment_proxmox_lxc_container.unprivileged`
   defaults to true, and is passed on create. A live guest that differs is refused:
   Proxmox cannot change it in place. Declare `unprivileged: false` for a guest that
@@ -70,8 +71,8 @@ absent" and touches nothing.
 - `proxmox.validate_certs`: passed to every API call when declared. When it is not
   declared: the calls `main` always made keep the `community.proxmox` default, which
   is no verification before 2.0 and verification from 2.0 on, so an existing caller
-  sees no change; everything new verifies, that is the disk resize and every call of
-  `remove`. So a caller that declared nothing, and whose node has a certificate that
+  sees no change, and the read before a start follows them; everything else that is
+  new verifies, that is the disk resize and every call of `remove`. So a caller that declared nothing, and whose node has a certificate that
   no public CA signed, keeps working until a disk must grow or a guest be removed:
   for those it declares `true` and gives the cluster's CA in `REQUESTS_CA_BUNDLE`
   for the API tasks, or declares `false`.

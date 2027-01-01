@@ -139,10 +139,21 @@
 # starting it after the gate that REQUIRES a lease is an impossible precondition — the role waited
 # ten times for an address that could not arrive, then failed with "it may not have booted".
 # Re-applying to an already-running guest never shows this; a genuinely NEW container always does.
-# `node` keeps the start on the declared node: the module would otherwise look the vmid up and
-# start it wherever it is. A vmid that something else took during the create was refused above.
-# No second read here: it would be a call this entry point never made, and a caller whose
-# certificate the module's default does not check would fail at it after its update.
+# Only the declared guest is started: the start looks the vmid up by itself, and would start
+# whatever holds it. A guest this run created is known by the create call's own answer (a new
+# guest has no name in the cluster's list for its first seconds, so a read would refuse it). One
+# that was there is read again, with the certificate setting of this entry point's other calls, so
+# that the read works wherever the first one did. `node` keeps the start on the declared node.
+- name: Read the VMID again before the start
+  ansible.builtin.include_tasks: read_identity.yml
+  vars:
+    deployment_proxmox_lxc__validate_certs: "{{ proxmox.validate_certs | default(omit) }}"
+  when: deployment_proxmox_lxc__exists and not ansible_check_mode
+
+- name: Start only the declared guest
+  ansible.builtin.include_tasks: start_gate.yml
+  when: deployment_proxmox_lxc__exists and not ansible_check_mode
+
 - name: Ensure container is {{ deployment_proxmox_lxc__desired_state }}
   community.general.proxmox:
     node: "{{ proxmox.node }}"

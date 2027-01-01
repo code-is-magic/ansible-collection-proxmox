@@ -12,6 +12,7 @@
     deployment_proxmox_lxc_remove_confirm: "{{ _lifecycle_case.confirmation | default('') }}"
     deployment_proxmox_lxc__disk: {}
     deployment_proxmox_lxc__create: "{{ _lifecycle_case.created | default({}) }}"
+    deployment_proxmox_lxc__identity: "{{ _lifecycle_case.identity | default({}) }}"
 
 - name: Run the role's decision task
   block:
