@@ -16,6 +16,13 @@ argument_specs:
       public_ssh_key:
         type: str
         required: true
+      deployment_proxmox_lxc_wait_for_ssh:
+        type: bool
+        required: false
+        default: true
+      deployment_proxmox_lxc_rename_from:
+        type: str
+        required: false
       utils_verify_connection_retries:
         description:
           - How many times to refresh the dynamic inventory waiting for a newly
@@ -37,7 +44,7 @@ argument_specs:
         options:
           cluster:
             type: str
-            required: true
+            required: false
           node:
             type: str
             required: true
@@ -46,7 +53,7 @@ argument_specs:
             required: true
           password:
             type: str
-            required: true
+            required: false
           api_host:
             type: str
             required: true
@@ -58,7 +65,10 @@ argument_specs:
             required: true
           is_primary:
             type: bool
-            required: true
+            required: false
+          validate_certs:
+            type: bool
+            required: false
       deployment_proxmox_lxc_template:
         description: The configuration for the LXC template to use
         type: dict
@@ -94,10 +104,17 @@ argument_specs:
             required: true
           user:
             type: str
-            required: true
+            required: false
           password:
             type: str
-            required: true
+            required: false
+          unprivileged:
+            type: bool
+            required: false
+            default: true
+          pool:
+            type: str
+            required: false
           netif:
             description:
               - https://pve.proxmox.com/pve-docs/chapter-pct.html#pct_container_network
@@ -1081,3 +1098,53 @@ argument_specs:
             default:
               - ansible
             elements: str
+  remove:
+    short_description: Remove a confirmed LXC container
+    version_added: 1.5.0
+    author: Collection maintainers
+    options:
+      proxmox:
+        description: Common arguments required to interact with Proxmox
+        type: dict
+        required: true
+        options:
+          cluster:
+            type: str
+            required: false
+          node:
+            type: str
+            required: true
+          user:
+            type: str
+            required: true
+          password:
+            type: str
+            required: false
+          api_host:
+            type: str
+            required: true
+          api_token_id:
+            type: str
+            required: true
+          api_token_secret:
+            type: str
+            required: true
+          is_primary:
+            type: bool
+            required: false
+          validate_certs:
+            type: bool
+            required: false
+      deployment_proxmox_lxc_container:
+        type: dict
+        required: true
+        options:
+          vmid:
+            type: str
+            required: true
+          hostname:
+            type: str
+            required: true
+      deployment_proxmox_lxc_remove_confirm:
+        type: str
+        required: false

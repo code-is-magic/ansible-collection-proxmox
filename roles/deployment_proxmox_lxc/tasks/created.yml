@@ -1,0 +1,10 @@
+---
+# Pure: reads only the create call's result (or a fixture).
+- name: Refuse a vmid that something else took during the create
+  ansible.builtin.assert:
+    that: deployment_proxmox_lxc__create is changed
+    fail_msg: >-
+      VMID {{ deployment_proxmox_lxc_container.vmid }}: absent when read, but the create call made
+      nothing ({{ deployment_proxmox_lxc__create.msg | default('no message') }}). Something else took
+      the vmid. Nothing was started.
+    quiet: true

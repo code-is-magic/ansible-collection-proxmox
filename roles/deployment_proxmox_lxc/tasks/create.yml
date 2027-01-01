@@ -7,42 +7,60 @@
 #
 # So the live config is read once, the drift is computed by OUR comparison, the update runs
 # only when there is drift, and a running guest restarts only when a drifted key needs it.
-- name: Read the container's current status and configuration
-  register: deployment_proxmox_lxc__vm_info
-  community.general.proxmox_vm_info:
-    node: "{{ proxmox.node }}"
+- name: Read the VMID and apply the identity gate
+  ansible.builtin.include_tasks: read_identity.yml
+  vars:
+    # The calls this entry point always made keep the module's own default when the caller does
+    # not say: off in community.proxmox 1.x, on from 2.0. A caller should say.
+    deployment_proxmox_lxc__validate_certs: "{{ proxmox.validate_certs | default(omit) }}"
+
+- name: Record the matching container's status and configuration
+  ansible.builtin.set_fact:
+    deployment_proxmox_lxc__exists: "{{ deployment_proxmox_lxc__identity.state == 'match' }}"
+    deployment_proxmox_lxc__current_status: "{{ (deployment_proxmox_lxc__holders | first).status if deployment_proxmox_lxc__holders else 'absent' }}"
+    deployment_proxmox_lxc__current_config: "{{ (deployment_proxmox_lxc__holders | first).config | default({}) if deployment_proxmox_lxc__holders else {} }}"
+
+- name: Check existing guest privilege and disk before changing it
+  when: deployment_proxmox_lxc__exists
+  block:
+    - name: Refuse a guest whose privilege mode is not the declared one
+      ansible.builtin.include_tasks: privilege_decision.yml
+
+    - name: Decide what the root volume needs
+      ansible.builtin.include_tasks: disk_decision.yml
+
+# Proxmox grows a volume only through its resize call: a `rootfs` with a larger size in the config
+# PUT is not a resize, so the update below never sends `disk`, and a larger declared size alone is
+# no reason for that update or for a restart.
+- name: Grow the root volume
+  when: deployment_proxmox_lxc__exists and deployment_proxmox_lxc__disk.state == 'grow'
+  richard_lynch.proxmox.lxc_rootfs_resize:
     api_host: "{{ proxmox.api_host }}"
     api_user: "{{ proxmox.user }}"
     api_token_id: "{{ proxmox.api_token_id }}"
     api_token_secret: "{{ proxmox.api_token_secret }}"
-    type: "{{ deployment_proxmox_lxc_const.type }}"
+    validate_certs: "{{ proxmox.validate_certs | default(omit) }}"
+    node: "{{ proxmox.node }}"
     vmid: "{{ deployment_proxmox_lxc_container.vmid }}"
-    config: current
-
-- name: Record whether the container exists, and its status
-  # An unknown vmid is an EMPTY list, not a failure (proxmox_vm_info filters the cluster's
-  # resources), so "absent" is a positive reading here and not a swallowed error.
-  ansible.builtin.set_fact:
-    deployment_proxmox_lxc__exists: "{{ deployment_proxmox_lxc__vm_info.proxmox_vms | length > 0 }}"
-    deployment_proxmox_lxc__current_status: >-
-      {{ (deployment_proxmox_lxc__vm_info.proxmox_vms | first).status
-         if deployment_proxmox_lxc__vm_info.proxmox_vms | length > 0 else 'absent' }}
-    deployment_proxmox_lxc__current_config: >-
-      {{ (deployment_proxmox_lxc__vm_info.proxmox_vms | first).config | default({})
-         if deployment_proxmox_lxc__vm_info.proxmox_vms | length > 0 else {} }}
+    storage: "{{ deployment_proxmox_lxc_container.storage }}"
+    size_gb: "{{ deployment_proxmox_lxc_container.storage_gb }}"
 
 - name: Create LXC container
   when: not deployment_proxmox_lxc__exists
+  register: deployment_proxmox_lxc__create
   community.general.proxmox: &deployment_proxmox_lxc__container_info
     node: "{{ proxmox.node }}"
     api_host: "{{ proxmox.api_host }}"
     api_user: "{{ proxmox.user }}"
     api_token_id: "{{ proxmox.api_token_id }}"
     api_token_secret: "{{ proxmox.api_token_secret }}"
+    validate_certs: "{{ proxmox.validate_certs | default(omit) }}"
     vmid: "{{ deployment_proxmox_lxc_container.vmid }}"
     hostname: "{{ deployment_proxmox_lxc_container.hostname }}"
     ostemplate: "{{ deployment_proxmox_lxc_template.storage }}:vztmpl/{{ deployment_proxmox_lxc_template.name }}"
-    password: "{{ deployment_proxmox_lxc_container.password }}"
+    password: "{{ deployment_proxmox_lxc_container.password | default(omit) }}"
+    unprivileged: "{{ deployment_proxmox_lxc_container.unprivileged | default(true) }}"
+    pool: "{{ deployment_proxmox_lxc_container.pool | default(omit) }}"
     netif: "{{ deployment_proxmox_lxc_container_netif }}"
     description: "{{ deployment_proxmox_lxc_container.description }}"
     tags: "{{ deployment_proxmox_lxc_container.tags }}"
@@ -65,6 +83,15 @@
          if (deployment_proxmox_lxc_container.startup | default({})) else omit }}
     onboot: "{{ deployment_proxmox_lxc_container.onboot }}"
     state: present
+    # Create, and nothing else: with the module's default (true) a container that took this vmid
+    # since the read above would be UPDATED with this definition instead of refused.
+    update: false
+
+# The module answers "already exists", unchanged, when a container took the vmid between the read
+# above and the create: that container is somebody else's, and must not be started below.
+- name: Refuse a vmid that was taken while the role was creating
+  ansible.builtin.include_tasks: created.yml
+  when: not deployment_proxmox_lxc__exists and not ansible_check_mode
 
 - name: Compute the drift between the declared and the live configuration
   # tasks/drift.yml is pure computation (no API), so molecule exercises the same file.
@@ -79,6 +106,9 @@
   community.general.proxmox:
     <<: *deployment_proxmox_lxc__container_info
     ostemplate: "{{ omit }}"
+    disk: "{{ omit }}"
+    pool: "{{ omit }}"
+    unprivileged: "{{ omit }}"
     # From drift.yml: omitted unless an interface drifted, and then each one carries its LIVE
     # hwaddr. The shared anchor's netif has none, and a netN re-PUT without it gets a new MAC.
     netif: "{{ deployment_proxmox_lxc__update_netif if deployment_proxmox_lxc__update_netif else omit }}"
@@ -102,19 +132,36 @@
 # for an unknown host is an empty mapping, not null, so `!= null` was true on the first pass no
 # matter what. Two independent reasons the same wait could never wait.
 - name: Refresh the dynamic inventory so the new container appears
-  delegate_to: localhost
-  ansible.builtin.meta: refresh_inventory
+  when: deployment_proxmox_lxc_wait_for_ssh | default(true) | bool
+  ansible.builtin.include_tasks: refresh_inventory.yml
 
 # BEFORE the wait, not after it. A container cannot take a DHCP lease while it is stopped, so
 # starting it after the gate that REQUIRES a lease is an impossible precondition — the role waited
 # ten times for an address that could not arrive, then failed with "it may not have booted".
 # Re-applying to an already-running guest never shows this; a genuinely NEW container always does.
+# Only the declared guest is started: the start looks the vmid up by itself, and would start
+# whatever holds it. A guest this run created is known by the create call's own answer (a new
+# guest has no name in the cluster's list for its first seconds, so a read would refuse it). One
+# that was there is read again, with the certificate setting of this entry point's other calls, so
+# that the read works wherever the first one did. `node` keeps the start on the declared node.
+- name: Read the VMID again before the start
+  ansible.builtin.include_tasks: read_identity.yml
+  vars:
+    deployment_proxmox_lxc__validate_certs: "{{ proxmox.validate_certs | default(omit) }}"
+  when: deployment_proxmox_lxc__exists and not ansible_check_mode
+
+- name: Start only the declared guest
+  ansible.builtin.include_tasks: start_gate.yml
+  when: deployment_proxmox_lxc__exists and not ansible_check_mode
+
 - name: Ensure container is {{ deployment_proxmox_lxc__desired_state }}
   community.general.proxmox:
+    node: "{{ proxmox.node }}"
     api_host: "{{ proxmox.api_host }}"
     api_user: "{{ proxmox.user }}"
     api_token_id: "{{ proxmox.api_token_id }}"
     api_token_secret: "{{ proxmox.api_token_secret }}"
+    validate_certs: "{{ proxmox.validate_certs | default(omit) }}"
     vmid: "{{ deployment_proxmox_lxc_container.vmid }}"
     update: false
     state: "{{ deployment_proxmox_lxc__desired_state }}"
@@ -129,9 +176,11 @@
     loop_var: _dpl_attempt
     label: "attempt {{ _dpl_attempt + 1 }}"
   when: >-
+    (deployment_proxmox_lxc_wait_for_ssh | default(true) | bool) and
     (hostvars[deployment_proxmox_lxc_container.hostname]['ansible_host'] | default('')) in ['', None]
 
 - name: HARD GATE — the container must have an inventory address before we continue
+  when: deployment_proxmox_lxc_wait_for_ssh | default(true) | bool
   ansible.builtin.assert:
     that:
       - (hostvars[deployment_proxmox_lxc_container.hostname]['ansible_host'] | default('')) not in ['', None]
@@ -142,4 +191,5 @@
     quiet: true
 
 - name: Rerun setup
+  when: deployment_proxmox_lxc_wait_for_ssh | default(true) | bool
   ansible.builtin.setup:

@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+---
+DOCUMENTATION:
+  name: dpl_lxc_privilege
+  short_description: Compare the privilege mode of a container
+  author: Richard Lynch (@Richard-Lynch)
+  description:
+    - Compare the privilege mode of a container.
+  options:
+    _input:
+      description: The live container configuration.
+      type: dict
+      required: true
+    declared:
+      description: The declared unprivileged flag.
+      type: bool
+      required: true
+    hostname:
+      description: The guest name for a refusal.
+      type: str
+      required: true
+EXAMPLES: |
+  - name: Decide without contacting Proxmox
+    ansible.builtin.debug:
+      msg: "{{ config | richard_lynch.proxmox.dpl_lxc_privilege(true, 'web') }}"
+RETURN:
+  _value:
+    description: The decision state and any refusal message.
+    type: dict

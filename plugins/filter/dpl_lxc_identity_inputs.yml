@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+---
+DOCUMENTATION:
+  name: dpl_lxc_identity_inputs
+  short_description: Refuse a VMID or a name that cannot name one guest
+  author: Richard Lynch (@Richard-Lynch)
+  description:
+    - Refuse a VMID outside 100 to 999999999 and an empty name, before anything is read.
+    - The Proxmox modules take a VMID of 0 as no VMID at all, and then find a guest by its name.
+  options:
+    _input:
+      description: The declared VMID.
+      type: str
+      required: true
+    hostname:
+      description: The declared guest name.
+      type: str
+      required: true
+EXAMPLES: |
+  - name: Decide without contacting Proxmox
+    ansible.builtin.debug:
+      msg: "{{ 101 | richard_lynch.proxmox.dpl_lxc_identity_inputs('web') }}"
+RETURN:
+  _value:
+    description: The decision state and any refusal message.
+    type: dict

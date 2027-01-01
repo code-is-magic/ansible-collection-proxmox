@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+---
+DOCUMENTATION:
+  name: dpl_lxc_remove_confirmation
+  short_description: Check a guest removal confirmation
+  author: Richard Lynch (@Richard-Lynch)
+  description:
+    - Check a guest removal confirmation.
+  options:
+    _input:
+      description: The confirmation supplied by the caller.
+      type: str
+      required: true
+    hostname:
+      description: The declared guest name.
+      type: str
+      required: true
+    vmid:
+      description: The declared VMID.
+      type: str
+      required: true
+EXAMPLES: |
+  - name: Decide without contacting Proxmox
+    ansible.builtin.debug:
+      msg: "{{ confirmation | richard_lynch.proxmox.dpl_lxc_remove_confirmation('web', '101') }}"
+RETURN:
+  _value:
+    description: The decision state and any refusal message.
+    type: dict

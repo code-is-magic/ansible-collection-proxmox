@@ -9,6 +9,8 @@
 # are emitted as the comments in this file.
 # Entrypoint:      main
 
+deployment_proxmox_lxc_wait_for_ssh__default: true
+
 # How many times to refresh the dynamic inventory waiting for a newly
 # created guest to appear with an address. A fresh LXC must boot and take a
 # DHCP lease, so this is seconds-to-a-minute territory.
@@ -24,6 +26,7 @@ deployment_proxmox_lxc_template__default:
 
 # The configuration for the LXC container to be created
 deployment_proxmox_lxc_container__default:
+  unprivileged: true
   onboot: false
   cores: 4
   memory_mb: 2048
