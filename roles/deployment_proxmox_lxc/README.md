@@ -89,8 +89,13 @@ the role refuses before it creates anything: install 2.1.0 or later, or declare
 leads to that module; an older `community.general` runs its own, and is not refused.
 The update of a guest that exists fails with 2.0.0 as it always did.
 
-That the second call passes with a pool-scoped token is read from Proxmox's source
-(a guest's ACL path takes the roles of its pool), not yet tried against a node.
+That a pool-scoped token may set the tags of a container that exists was tried on a
+node on 2 January 2027 (https://github.com/code-is-magic/estate/pull/244): a guest
+made without tags by a token with privileges on its pool only was given two tags by
+the role's update, and the next run changed nothing. That trial ran release 1.5.1,
+so its call was the full update of a running guest, not the call described here
+(tags and hostname alone, before the start); Proxmox checks the tags the same way
+in both (a guest's ACL path takes the roles of its pool).
 
 ## Options added in 1.5.0
 
