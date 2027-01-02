@@ -11,6 +11,18 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.6.0] — 2027-01-02
+
+### Added
+
+- `proxmox_guest_firewall` can manage only declared guests without writing `cluster.fw`, and guests can declare their own IPSets (https://github.com/code-is-magic/estate/issues/203).
+- Filter `proxmox_guest_firewall_refusals`: the checks of a declaration that need no cluster, as a pure function.
+
+### Changed
+
+- `proxmox_guest_firewall` refuses, before any write, what Proxmox would silently skip or misread: an IPSet entry that is not text, has a zero prefix or is listed twice, a rule address with host bits, and a comment, port, protocol, name or cluster option that holds a line break. A declaration with one of these was accepted before.
+- `proxmox_guest_firewall` takes a guest's SSH rule as proof against a lockout only if it accepts tcp, `management` holds an address, and no rule before it refuses the same. A rule with `action: DROP` or `proto: udp` passed before.
+
 ### Fixed
 
 - `deployment_proxmox_lxc` creates a container without `tags` and sets a non-empty declared list with a second call right after the creation, in the same run. Proxmox checks a new container's tags against `/vms/<vmid>` and not against the pool in the call, so a token with privileges on a pool only was refused the whole creation with `403 ... (/vms/<vmid>, VM.Config.Options)` and could have no tags (https://github.com/code-is-magic/ansible-collection-proxmox/issues/44).

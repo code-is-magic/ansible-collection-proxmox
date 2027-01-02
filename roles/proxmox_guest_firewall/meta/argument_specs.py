@@ -24,6 +24,16 @@ argument_specs = ArgumentSpecs(
                         "The FIRST apply turns the DATACENTER firewall on, which is CLUSTER-WIDE.",
                     ],
                 ),
+                "proxmox_guest_firewall_scope": OptionSpec(
+                    type="str",
+                    required=False,
+                    default="cluster",
+                    choices=["cluster", "guests"],
+                    description=[
+                        "cluster: manage the datacenter and declared guests as before.",
+                        "guests: manage only declared guest files and NIC flags, never cluster.fw.",
+                    ],
+                ),
                 "proxmox_guest_firewall_apply": OptionSpec(
                     type="bool",
                     required=False,
@@ -81,6 +91,7 @@ argument_specs = ArgumentSpecs(
                     description=[
                         "Each guest whose firewall this role owns:",
                         "  name, vmid, node, type (lxc|qemu), policy_in, policy_out (ACCEPT|DROP|REJECT)",
+                        "  ipsets: name -> list of {cidr, comment}, local to this guest.",
                         "  rules: list of {dir: in|out, action: ACCEPT|DROP|REJECT, proto, dport,",
                         "         source, dest, comment}. source and dest are a CIDR or +ipset.",
                         "Every rule needs a comment. A rule nobody can justify is a rule nobody dares",

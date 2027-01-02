@@ -5,7 +5,7 @@
   ansible.builtin.stat:
     path: "{{ proxmox_guest_firewall_fw_dir }}/{{ item }}"
   register: _pgf_stat
-  loop: "{{ ['cluster.fw'] + (proxmox_guest_firewall_guests | map(attribute='vmid') | map('string') | map('regex_replace', '$', '.fw') | list) }}"
+  loop: "{{ (['cluster.fw'] if proxmox_guest_firewall_scope == 'cluster' else []) + (proxmox_guest_firewall_guests | map(attribute='vmid') | map('string') | map('regex_replace', '$', '.fw') | list) }}"
 
 - name: Read the live firewall files that exist
   ansible.builtin.slurp:
@@ -25,10 +25,14 @@
 - name: Index the rendered files by name
   ansible.builtin.set_fact:
     _pgf_rendered_all: >-
-      {{ {'cluster.fw': proxmox_guest_firewall_rendered_cluster}
+      {{ ({'cluster.fw': proxmox_guest_firewall_rendered_cluster} if proxmox_guest_firewall_scope == 'cluster' else {})
          | combine(dict(proxmox_guest_firewall_rendered_guests | dict2items | map(attribute='key')
                         | map('regex_replace', '$', '.fw')
                         | zip(proxmox_guest_firewall_rendered_guests | dict2items | map(attribute='value')))) }}
+
+- name: Reset the change set for this call
+  ansible.builtin.set_fact:
+    proxmox_guest_firewall_changes: {}
 
 - name: Build the per-file change set (content lines only; comments and blanks ignored)
   ansible.builtin.set_fact:
@@ -58,12 +62,17 @@
     msg:
       - "PREVIEW ONLY. action={{ proxmox_guest_firewall_action }}. Nothing was written."
       - >-
+        {% if proxmox_guest_firewall_scope == 'cluster' %}
         !!! CLUSTER-WIDE: cluster.fw sets the DATACENTER firewall enable={{ proxmox_guest_firewall_cluster_options.enable }}
         (live now: {{ proxmox_guest_firewall_live.datacenter_enabled | default('not read') }}). That switch
         applies to EVERY node ({{ proxmox_guest_firewall_nodes | map(attribute='name') | join(', ') }}) and turns on
         each node's host filtering. Policies stay {{ proxmox_guest_firewall_cluster_options.policy_in }}/{{
         proxmox_guest_firewall_cluster_options.policy_out }}, so node traffic is not dropped; only guests whose own
         options say enable=1 are filtered.
+        {% else %}
+        cluster.fw is not this run's and is neither compared nor written. Live datacenter firewall:
+        {{ 'not read' if proxmox_guest_firewall_render_only | bool else proxmox_guest_firewall_live.datacenter_enabled }}.
+        {% endif %}
       - "IPSets: {{ proxmox_guest_firewall_ipsets }}"
       - "changes per file: {{ proxmox_guest_firewall_changes }}"
       - "guests whose rules stay INERT until a NIC carries firewall=1 (apply sets it; LXC NIC is re-plugged): {{ proxmox_guest_firewall_inert | default('not read') }}"

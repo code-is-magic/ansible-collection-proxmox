@@ -5,6 +5,8 @@
       ansible.builtin.include_role:
         name: proxmox_guest_firewall
       vars:
+        proxmox_guest_firewall_scope: "{{ _case.vars.proxmox_guest_firewall_scope | default('cluster') }}"
+        proxmox_guest_firewall_datacenter_confirm: "{{ _case.vars.proxmox_guest_firewall_datacenter_confirm | default(false) }}"
         proxmox_guest_firewall_action: "{{ _case.vars.proxmox_guest_firewall_action | default('preview') }}"
         proxmox_guest_firewall_render_only: true
         proxmox_guest_firewall_fw_dir: /nonexistent-molecule

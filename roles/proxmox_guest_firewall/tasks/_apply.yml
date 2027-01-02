@@ -18,6 +18,13 @@
     fail_msg: "BEFORE check failed, nothing written: pvecm status is not quorate."
     quiet: true
 
+- name: BEFORE - guests scope requires the live datacenter firewall on
+  ansible.builtin.assert:
+    that: [proxmox_guest_firewall_live.datacenter_enabled | bool]
+    fail_msg: "BEFORE check failed, nothing written: datacenter firewall is off."
+    quiet: true
+  when: proxmox_guest_firewall_scope == 'guests'
+
 # cluster.fw is written WHOLE. A section in the live file this role does not render (rules,
 # aliases, security groups, another IPSet) would be deleted by the write; refuse instead.
 - name: BEFORE - the live cluster.fw holds nothing this role would delete
@@ -28,6 +35,7 @@
       The live cluster.fw carries sections this role does not own: {{ _pgf_foreign }}. Declare them
       or move them before applying; the write would delete them.
     quiet: true
+  when: proxmox_guest_firewall_scope == 'cluster'
   vars:
     _pgf_foreign: >-
       {{ (proxmox_guest_firewall_current['cluster.fw'] | default('')).splitlines()
@@ -64,7 +72,7 @@
     # Built as JSON text: a {% %} block renders to a STRING, and loop needs a list.
     _pgf_nic_pairs_json: >-
       {% set out = [] %}
-      {% for name, nics in proxmox_guest_firewall_live.guest_nics.items() %}
+      {% for name, nics in proxmox_guest_firewall_live.guest_nics.items() if name in (proxmox_guest_firewall_guests | map(attribute='name') | list) %}
       {%   for k, v in nics.items() if 'firewall=1' not in v %}
       {%     set _ = out.append([name, {'key': k, 'value': v}]) %}
       {%   endfor %}
@@ -77,10 +85,10 @@
     msg: >-
       Guest files and NIC flags are written; they filter NOTHING until the datacenter firewall is on.
       That switch is CLUSTER-WIDE and needs its own key: proxmox_guest_firewall_datacenter_confirm=true.
-  when: not (proxmox_guest_firewall_datacenter_confirm | bool)
+  when: proxmox_guest_firewall_scope == 'cluster' and not (proxmox_guest_firewall_datacenter_confirm | bool)
 
 - name: Switch the datacenter firewall on (CLUSTER-WIDE), with an immediate revert on failure
-  when: proxmox_guest_firewall_datacenter_confirm | bool
+  when: proxmox_guest_firewall_scope == 'cluster' and (proxmox_guest_firewall_datacenter_confirm | bool)
   block:
     - name: Write cluster.fw (pmxcfs, see the guest-file write above)
       ansible.builtin.include_tasks: _write_pmxcfs.yml
@@ -128,7 +136,7 @@
           datacenter firewall was switched back OFF. Guest files are in place and inert.
 
 - name: AFTER - each guest reads back its firewall enabled
-  when: proxmox_guest_firewall_datacenter_confirm | bool
+  when: proxmox_guest_firewall_scope == 'guests' or (proxmox_guest_firewall_datacenter_confirm | bool)
   ansible.builtin.command:
     argv: [pvesh, get, "/nodes/{{ item.node }}/{{ item.type }}/{{ item.vmid }}/firewall/options", --output-format, json]
   register: _pgf_guest_after

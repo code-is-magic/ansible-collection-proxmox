@@ -9,8 +9,23 @@
 # datacenter policies at ACCEPT (a gate refuses anything else), writes guest files before the
 # switch, and checks 22/8006 on every node plus quorum before and after it, reverting the switch
 # if an AFTER check fails.
+#
+# WHY THE SCOPE IS REMEMBERED. The resolver sets facts, and on a repeat call in one play it puts the
+# default back, which hides a scope the caller wrote in the play's or the inventory's vars. For this
+# option the default is the wider one: the second call would own cluster.fw. So once a call ran in
+# scope guests, a later one that names no scope itself stays there. A scope in the call's own `vars`
+# wins over the fact either way.
+- name: Remember whether a call of this play was limited to guests
+  ansible.builtin.set_fact:
+    _pgf_scope_guests: "{{ (_pgf_scope_guests | default(false) | bool) or (proxmox_guest_firewall_scope | default('cluster')) == 'guests' }}"
+
 - name: Resolve declared options over their generated defaults
   ansible.builtin.include_tasks: _resolve_defaults.yml
+
+- name: Stay limited to guests unless this call names its scope
+  ansible.builtin.set_fact:
+    proxmox_guest_firewall_scope: guests
+  when: _pgf_scope_guests | bool
 
 - name: Refuse a declaration that would be unsafe or inert
   ansible.builtin.include_tasks: _gates.yml

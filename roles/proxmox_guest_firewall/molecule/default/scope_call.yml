@@ -1,0 +1,23 @@
+---
+- name: Call the role without a scope of its own
+  ansible.builtin.include_role:
+    name: proxmox_guest_firewall
+  vars:
+    proxmox_guest_firewall_action: preview
+    proxmox_guest_firewall_fw_dir: /nonexistent-molecule
+    proxmox_guest_firewall_render_only: true
+    proxmox_guest_firewall_guests:
+      - name: g1
+        vmid: 101
+        node: pve1
+        type: lxc
+        ipsets: {management: [{cidr: 192.0.2.10, comment: node}]}
+        rules: [{dir: in, proto: tcp, dport: "22", source: +management, comment: ssh}]
+
+- name: The call kept to the guest's file
+  ansible.builtin.assert:
+    that:
+      - proxmox_guest_firewall_scope == 'guests'
+      - proxmox_guest_firewall_rendered_cluster == ''
+      - "'cluster.fw' not in proxmox_guest_firewall_changes"
+    quiet: true

@@ -1,0 +1,34 @@
+# Copyright: (c) 2027, Richard Lynch
+# GNU General Public License v3.0+ (see https://www.gnu.org/licenses/gpl-3.0.txt)
+---
+DOCUMENTATION:
+  name: proxmox_guest_firewall_refusals
+  short_description: List what Proxmox would not do in a firewall declaration
+  version_added: '1.6.0'
+  author: Richard Lynch (@Richard-Lynch)
+  description:
+    - Lists set names, addresses, ports and comments that Proxmox would skip or read as something else.
+    - Lists guests that drop inbound traffic and do not let the set C(management) reach port 22.
+  options:
+    _input:
+      description: The declared guests.
+      type: list
+      elements: dict
+      required: true
+    cluster_ipsets:
+      description: The declared cluster IPSets, used with scope C(cluster) only.
+      type: dict
+    cluster_options:
+      description: The declared options of the cluster file, used with scope C(cluster) only.
+      type: dict
+    scope:
+      description: The scope of the role.
+      type: str
+      default: cluster
+EXAMPLES: |
+  refusals: "{{ guests | richard_lynch.proxmox.proxmox_guest_firewall_refusals({}, {}, 'guests') }}"
+RETURN:
+  _value:
+    description: Each reason not to write the declaration; empty when there is none.
+    type: list
+    elements: str
