@@ -50,8 +50,12 @@
   # tasks/create_tags.yml is pure computation (no API), so molecule exercises the same file.
   ansible.builtin.include_tasks: create_tags.yml
   vars:
-    # None when community.proxmox is not installed: the module is then community.general's own.
-    deployment_proxmox_lxc__module_version: "{{ lookup('community.general.collection_version', 'community.proxmox') }}"
+    # The tasks call community.general.proxmox. From community.general 11 that name leads to
+    # community.proxmox's module; before, it is community.general's own, whatever community.proxmox
+    # is installed beside it. Each is None when the collection is not installed.
+    deployment_proxmox_lxc__module_versions:
+      community_general: "{{ lookup('community.general.collection_version', 'community.general') }}"
+      community_proxmox: "{{ lookup('community.general.collection_version', 'community.proxmox') }}"
   when: not deployment_proxmox_lxc__exists
 
 - name: Create LXC container

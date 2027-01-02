@@ -159,6 +159,11 @@
             ['api_host', 'api_token_id', 'api_token_secret', 'api_user', 'hostname', 'node',
              'state', 'tags', 'update', 'validate_certs', 'vmid']
           # After the create and the check that it made something, before anything is started.
+          # The refusal is given the versions of both collections a module can come from, and is
+          # made only for a creation. Without them it would pass for any module.
+          - "(_decide | first).when == 'not deployment_proxmox_lxc__exists'"
+          - "\"lookup('community.general.collection_version', 'community.general')\" in (_decide | first).vars.deployment_proxmox_lxc__module_versions.community_general"
+          - "\"lookup('community.general.collection_version', 'community.proxmox')\" in (_decide | first).vars.deployment_proxmox_lxc__module_versions.community_proxmox"
           # Decided, and a module that cannot set them refused, before anything is created.
           - "_names.index('Decide which tags the new container is given, and refuse a module that cannot set them') < _names.index('Create LXC container')"
           - "_names.index('Create LXC container') < _names.index('Refuse a vmid that was taken while the role was creating')"
@@ -173,6 +178,7 @@
         _tasks: "{{ lookup('file', lookup('env', 'MOLECULE_PROJECT_DIRECTORY') ~ '/tasks/create.yml') | from_yaml }}"
         _names: "{{ _tasks | map(attribute='name') | list }}"
         _create: "{{ _tasks | selectattr('name', 'equalto', 'Create LXC container') | list }}"
+        _decide: "{{ _tasks | selectattr('name', 'equalto', 'Decide which tags the new container is given, and refuse a module that cannot set them') | list }}"
         _set: "{{ _tasks | selectattr('name', 'equalto', 'Set the tags of the container just created') | list }}"
 
     - name: Run the filter's unit tests (CI runs them here, as the role's molecule scenario)
