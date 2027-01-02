@@ -12,6 +12,9 @@ own (`make editor`), in the devcontainer this checkout's volume, mounted over it
 
 `check` reads the settings the editor reads and asks the interpreters they name, so a green check is
 about the environment in use, not about another one. It needs no credentials. Stdlib only; needs uv.
+
+A repo whose own ignore rules hide the file from git keeps its editor settings to each checkout: a
+checkout without the file (CI's, a new clone) then has no environment to make or check here.
 """
 
 import json
@@ -32,6 +35,9 @@ PYTHON = Path(".venv", "bin", "python")
 SHOWN = ("ansible-core", "ansible-lint", "ruff", "pyrefly")
 IN_DEVCONTAINER = os.environ.get("IN_DEVCONTAINER") == "1"
 FIX = "run `make setup`" if IN_DEVCONTAINER else "run `make editor`"
+# What tells git which repository and work tree to use, whatever directory it runs in: a
+# caller's (a hook's, a wrapper's) may be another checkout's.
+ELSEWHERE = ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_PREFIX")
 # Run by the interpreter that is asked: where its environment is, and what is installed there.
 PROBE = """
 import importlib.metadata as m, json, platform, sys, sysconfig
@@ -98,6 +104,25 @@ def plain(text: str) -> str:
     return TRAILING_COMMA.sub(blank, COMMENT.sub(blank, text))
 
 
+def kept_out_of_git() -> bool:
+    """Whether the repo's own ignore rules hide the settings, so that no checkout has them from git.
+
+    The rules of the repo alone: what one person's global ignore file says is no choice of the
+    repo's. A tracked file is never ignored, whatever the rules say. The repo is the one this
+    file is in, found from here and not from the caller's environment.
+    """
+    if not shutil.which("git"):
+        return False
+    rules = ["-c", f"core.excludesFile={os.devnull}"]
+    ask = ["git", *rules, "check-ignore", "--quiet", "--", SETTINGS.relative_to(ROOT).as_posix()]
+    here = {key: value for key, value in os.environ.items() if key not in ELSEWHERE}
+    done = subprocess.run(ask, cwd=ROOT, env=here, capture_output=True, text=True, check=False)
+    if done.returncode not in (0, 1):  # 0: ignored. 1: not ignored. Else git has no answer.
+        why = done.stderr.strip() or f"exit {done.returncode}"
+        print(f"editor.py: git could not say whether the repo ignores it: {why}", file=sys.stderr)
+    return done.returncode == 0
+
+
 def read_settings() -> Settings:
     try:
         text = SETTINGS.read_text(encoding="utf-8-sig")
@@ -132,6 +157,19 @@ def name(project: Path) -> str:
     return project.relative_to(ROOT).as_posix()
 
 
+def install_path(project: Path) -> Path:
+    """Use the shared mount when it is the same environment the editor sees."""
+    editor_venv = project / ".venv"
+    active = os.environ.get("UV_PROJECT_ENVIRONMENT")
+    if not IN_DEVCONTAINER or not active or not editor_venv.is_dir():
+        return editor_venv
+    environment = Path(active)
+    for candidate in (environment, environment.parent / "ansible-venv"):
+        if candidate.is_dir() and candidate.samefile(editor_venv):
+            return candidate
+    return editor_venv
+
+
 def uv(project: Path, *options: str) -> subprocess.CompletedProcess[str]:
     """`uv sync` for the project's own .venv, whatever environment this runs in."""
     if not shutil.which("uv"):
@@ -143,14 +181,36 @@ def uv(project: Path, *options: str) -> subprocess.CompletedProcess[str]:
             msg = f"{name(project)}/{needed} is missing{hint if needed == 'uv.lock' else ''}"
             raise EditorError(msg)
     env = {key: value for key, value in os.environ.items() if key != "VIRTUAL_ENV"}
-    env["UV_PROJECT_ENVIRONMENT"] = str(project / ".venv")
-    return subprocess.run(
-        ["uv", "--directory", str(project), "sync", "--all-groups", *options],
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    target = install_path(project)
+    env["UV_PROJECT_ENVIRONMENT"] = str(target)
+    shared = target != project / ".venv" and "--check" not in options
+
+    def attempt() -> subprocess.CompletedProcess[str]:
+        if shared and not (target / "pyvenv.cfg").is_file():
+            # Scripts must also run through the editor's second mount of the same directory.
+            created = subprocess.run(
+                ["uv", "--directory", str(project), "venv", "--relocatable", str(target)],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if created.returncode:
+                return created
+        return subprocess.run(
+            ["uv", "--directory", str(project), "sync", "--all-groups", *options],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    existed = shared and (target / "pyvenv.cfg").is_file()
+    done = attempt()
+    if done.returncode and existed and not (target / "pyvenv.cfg").is_file():
+        # uv may empty the root-owned mount but cannot replace it when its interpreter is gone.
+        return attempt()
+    return done
 
 
 def refuse_links(project: Path) -> None:
@@ -268,7 +328,9 @@ def ansible_config(project: Path, site: Path) -> str:
     there = Path(module[1]).parent
     if not there.is_dir() or not there.samefile(site):
         fix = f"remove {name(project / '.venv')} and {FIX}"
-        msg = f"{name(project)}: {name(command)} runs the ansible-core of {there}, not its own: {fix}"
+        msg = (
+            f"{name(project)}: {name(command)} runs the ansible-core of {there}, not its own: {fix}"
+        )
         raise EditorError(msg)
     own = project / "ansible.cfg"
     if own.is_file() and Path(said[1]).resolve() != own.resolve():
@@ -292,6 +354,13 @@ def main(argv: list[str]) -> int:
         print(__doc__, file=sys.stderr)
         return 2
     failed = 0
+    if not SETTINGS.exists() and kept_out_of_git():
+        print(
+            ".vscode/settings.json is not in this checkout and the repo's ignore rules keep it out "
+            "of git: its editor settings are each checkout's own, and there is none to make an "
+            "environment for"
+        )
+        return 0
     try:
         settings = read_settings()
         for setting, path in settings.interpreters.items():
