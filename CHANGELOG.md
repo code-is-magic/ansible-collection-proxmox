@@ -16,6 +16,12 @@ uses [Semantic Versioning](https://semver.org/).
 ### Added
 
 - `proxmox_guest_firewall` can manage only declared guests without writing `cluster.fw`, and guests can declare their own IPSets (https://github.com/code-is-magic/estate/issues/203).
+- Filter `proxmox_guest_firewall_refusals`: the checks of a declaration that need no cluster, as a pure function.
+
+### Changed
+
+- `proxmox_guest_firewall` refuses, before any write, what Proxmox would silently skip or misread: an IPSet entry that is not text, has a zero prefix or is listed twice, a rule address with host bits, and a comment, port, protocol, name or cluster option that holds a line break. A declaration with one of these was accepted before.
+- `proxmox_guest_firewall` takes a guest's SSH rule as proof against a lockout only if it accepts tcp, `management` holds an address, and no rule before it refuses the same. A rule with `action: DROP` or `proto: udp` passed before.
 
 ### Fixed
 

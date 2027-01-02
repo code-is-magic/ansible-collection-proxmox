@@ -160,3 +160,26 @@
       ansible.builtin.file:
         path: "{{ _scratch.path }}"
         state: absent
+
+# The scope comes from the play here, not from the call: the resolver's facts hide it on the second.
+- name: Name a host on which the role has not run yet
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Add it
+      ansible.builtin.add_host:
+        name: fresh
+        ansible_connection: local
+        ansible_python_interpreter: "{{ ansible_playbook_python }}"
+
+- name: A scope of guests in the play's vars holds for every call
+  hosts: fresh
+  gather_facts: false
+  vars:
+    proxmox_guest_firewall_scope: guests
+    proxmox_guest_firewall_render_only: true
+    proxmox_guest_firewall_nodes: [{name: pve1, address: 192.0.2.10}]
+  tasks:
+    - name: Call the role twice and check that neither call owns cluster.fw
+      ansible.builtin.include_tasks: scope_call.yml
+      loop: [1, 2]

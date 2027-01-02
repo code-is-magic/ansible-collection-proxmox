@@ -85,31 +85,6 @@
   loop_control:
     label: "{{ item.name | default('?') }}"
 
-- name: HARD GATE - guest IPSet names and entries are valid
-  ansible.builtin.assert:
-    that:
-      - item.set is match('^[A-Za-z][A-Za-z0-9_-]*$')
-      - "'\n' not in item.set and '\r' not in item.set"
-      - item.entry is none or (item.entry.cidr | ansible.utils.ipaddr) is string
-      - item.entry is none or ('#' not in (item.entry.comment | default('') | string) and '\n' not in (item.entry.comment | default('') | string) and '\r' not in (item.entry.comment | default('') | string))
-    fail_msg: "guest {{ item.guest }} IPSet {{ item.set }}: invalid name, entry not an IP or CIDR, or comment contains # or a newline."
-    quiet: true
-  loop: "{{ _pgf_guest_sets_json | from_json }}"
-  loop_control:
-    label: "{{ item.guest }}: {{ item.set }}"
-  vars:
-    _pgf_guest_sets_json: >-
-      {% set out = [] %}
-      {% for guest in proxmox_guest_firewall_guests %}
-      {%   for name, entries in (guest.ipsets | default({})).items() %}
-      {%     set _ = out.append({'guest': guest.name, 'set': name, 'entry': none}) %}
-      {%     for entry in entries %}
-      {%       set _ = out.append({'guest': guest.name, 'set': name, 'entry': entry}) %}
-      {%     endfor %}
-      {%   endfor %}
-      {% endfor %}
-      {{ out | to_json }}
-
 - name: HARD GATE - every rule is well formed and justified
   ansible.builtin.assert:
     that:
@@ -134,24 +109,20 @@
   loop_control:
     label: "{{ item.0.name }}: {{ item.1.comment | default('?') }}"
 
-# policy_in DROP with no SSH rule cuts Ansible off from the guest it just firewalled, and the only
-# road back is a console.
-- name: HARD GATE - every DROP-by-default guest keeps SSH from +management
+# Proxmox warns about a line it cannot use and goes on without it, and policy_in DROP with no SSH
+# rule cuts Ansible off from the guest it just firewalled, where the only road back is a console.
+# plugins/filter/proxmox_guest_firewall.py holds the checks, tests/unit its tests.
+- name: HARD GATE - Proxmox would take every line, and every DROP-by-default guest keeps SSH from +management
   ansible.builtin.assert:
     that:
-      - >-
-        (item.policy_in | default('DROP') | upper) == 'ACCEPT'
-        or (item.rules | selectattr('dir', 'equalto', 'in')
-             | selectattr('source', 'defined') | selectattr('source', 'equalto', '+management')
-             | selectattr('dport', 'defined') | map(attribute='dport') | map('string')
-             | select('equalto', '22') | list | length) > 0
-    fail_msg: >-
-      guest {{ item.name }} drops inbound by default and has no `in ACCEPT -source +management
-      -dport 22` rule. Applying it would lock Ansible out of the guest.
+      - (_pgf_refusals | length) == 0
+    fail_msg: "{{ _pgf_refusals | join('; ') }}"
     quiet: true
-  loop: "{{ proxmox_guest_firewall_guests }}"
-  loop_control:
-    label: "{{ item.name }}"
+  vars:
+    _pgf_refusals: >-
+      {{ proxmox_guest_firewall_guests
+         | richard_lynch.proxmox.proxmox_guest_firewall_refusals(
+             proxmox_guest_firewall_ipsets, proxmox_guest_firewall_cluster_options, proxmox_guest_firewall_scope) }}
 
 - name: HARD GATE - no vmid is declared twice
   ansible.builtin.assert:

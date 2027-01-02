@@ -61,6 +61,15 @@
       - name: guest IPSet comment with a hash
         guest: {ipsets: {management: [{cidr: 192.0.2.10, comment: "bad # comment"}]}}
         expect: comment contains
+      - name: guest IPSet name that Proxmox lowers
+        guest: {ipsets: {management: [{cidr: 192.0.2.10, comment: node}], Proxy: [{cidr: 192.0.2.20, comment: t}]}}
+        expect: invalid name
+      - name: rule comment that starts a section
+        guest: {rules: [{dir: in, proto: tcp, dport: "22", source: +management, comment: "ssh\n[OPTIONS]\nenable: 0"}]}
+        expect: must be one line
+      - name: ssh rule that refuses
+        guest: {rules: [{dir: in, action: DROP, proto: tcp, dport: "22", source: +management, comment: ssh}]}
+        expect: lock Ansible out
       - name: unknown guest type
         guest: {type: docker}
         expect: type lxc|qemu
