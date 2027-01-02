@@ -150,7 +150,7 @@
           # ['update'], not .update: that is the mapping's own method.
           - "(_create | first)[_module]['update'] == false"
           # Made only for a container this run created, and only when there are tags to set.
-          - "(_set | first).when == ['deployment_proxmox_lxc__create is changed', 'deployment_proxmox_lxc__create_tags | default([]) | length > 0']"
+          - "(_set | first).when == ['deployment_proxmox_lxc__create is changed', 'deployment_proxmox_lxc__create_tags | length > 0']"
           - "(_set | first)[_module].tags | replace('{', '') | replace('}', '') | trim == 'deployment_proxmox_lxc__create_tags'"
           - "(_set | first)[_module]['update'] == true and (_set | first)[_module].state == 'present'"
           # Nothing else is written: only the connection, the guest's identity and the tags.
@@ -159,15 +159,9 @@
             ['api_host', 'api_token_id', 'api_token_secret', 'api_user', 'hostname', 'node',
              'state', 'tags', 'update', 'validate_certs', 'vmid']
           # After the create and the check that it made something, before anything is started.
-          # The refusal is given the versions of both collections a module can come from, and is
-          # made only for a creation. Without them it would pass for any module.
-          - "(_decide | first).when == 'not deployment_proxmox_lxc__exists'"
-          - "\"lookup('community.general.collection_version', 'community.general')\" in (_decide | first).vars.deployment_proxmox_lxc__module_versions.community_general"
-          - "\"lookup('community.general.collection_version', 'community.proxmox')\" in (_decide | first).vars.deployment_proxmox_lxc__module_versions.community_proxmox"
-          # Decided, and a module that cannot set them refused, before anything is created.
-          - "_names.index('Decide which tags the new container is given, and refuse a module that cannot set them') < _names.index('Create LXC container')"
           - "_names.index('Create LXC container') < _names.index('Refuse a vmid that was taken while the role was creating')"
-          - "_names.index('Refuse a vmid that was taken while the role was creating') < _names.index('Set the tags of the container just created')"
+          - "_names.index('Refuse a vmid that was taken while the role was creating') < _names.index('Decide which tags the new container is given')"
+          - "_names.index('Decide which tags the new container is given') < _names.index('Set the tags of the container just created')"
           - "_names.index('Set the tags of the container just created') < _names.index('Start only the declared guest')"
           # A guest that exists gets its tags from the update, and none when none are declared.
           - "'deployment_proxmox_lxc_container.tags | default(omit)' in (_tasks | selectattr('name', 'equalto', 'Update container configuration') | first)[_module].tags"
@@ -178,7 +172,6 @@
         _tasks: "{{ lookup('file', lookup('env', 'MOLECULE_PROJECT_DIRECTORY') ~ '/tasks/create.yml') | from_yaml }}"
         _names: "{{ _tasks | map(attribute='name') | list }}"
         _create: "{{ _tasks | selectattr('name', 'equalto', 'Create LXC container') | list }}"
-        _decide: "{{ _tasks | selectattr('name', 'equalto', 'Decide which tags the new container is given, and refuse a module that cannot set them') | list }}"
         _set: "{{ _tasks | selectattr('name', 'equalto', 'Set the tags of the container just created') | list }}"
 
     - name: Run the filter's unit tests (CI runs them here, as the role's molecule scenario)

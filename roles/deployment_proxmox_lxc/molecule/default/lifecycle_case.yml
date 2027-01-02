@@ -15,7 +15,6 @@
     deployment_proxmox_lxc__identity: "{{ _lifecycle_case.identity | default({}) }}"
     # Never a list: a case that expects tags fails unless the role's task set them in this case.
     deployment_proxmox_lxc__create_tags: not decided
-    deployment_proxmox_lxc__module_versions: "{{ _lifecycle_case.module_versions | default({'community_general': '13.5.2', 'community_proxmox': '2.1.0'}) }}"
 
 - name: Run the role's decision task
   block:

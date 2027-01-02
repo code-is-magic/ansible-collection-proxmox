@@ -81,13 +81,11 @@ the role's default, `[ansible]`, like every other key of the container that has 
 and sets and compares that. Declare `tags: []` to create a guest without tags: the
 second call is then not made.
 
-The second call is an update by the `community.proxmox` module, so it needs a
-release whose update works. 2.0.0 sends `cmode=default` in every update, which
-Proxmox refuses (2.1.0 mended it; 1.x has no `cmode`). With 2.0.0 and tags to set,
-the role refuses before it creates anything: install 2.1.0 or later, or declare
-`tags: []`. That holds from `community.general` 11, where `community.general.proxmox`
-leads to that module; an older `community.general` runs its own, and is not refused.
-The update of a guest that exists fails with 2.0.0 as it always did.
+The second call is an update by the `community.proxmox` module. Release 2.0.0 of
+that collection cannot update a container (it sends `cmode=default`, which Proxmox
+refuses; 2.1.0 mended it, 1.x has no `cmode`), so with it a creation with tags
+fails at the second call, as the update of a guest that exists always did
+(https://github.com/code-is-magic/ansible-collection-proxmox/issues/46).
 
 That a pool-scoped token may set the tags of a container that exists was tried on a
 node on 2 January 2027 (https://github.com/code-is-magic/estate/pull/244): a guest
