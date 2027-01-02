@@ -42,6 +42,25 @@
       - name: DROP guest with no ssh rule
         guest: {rules: [{dir: in, proto: tcp, dport: "8080", source: +proxy, comment: api}]}
         expect: lock Ansible out
+      - name: guests scope with datacenter confirmation
+        vars: {proxmox_guest_firewall_scope: guests, proxmox_guest_firewall_datacenter_confirm: true, proxmox_guest_firewall_ipsets: {}}
+        expect: never writes cluster.fw
+      - name: guests scope with a cluster IPSet
+        vars: {proxmox_guest_firewall_scope: guests}
+        expect: declare the set on the guest
+      - name: guests scope cannot use a cluster-only set
+        vars: {proxmox_guest_firewall_scope: guests, proxmox_guest_firewall_ipsets: {}}
+        guest: {ipsets: {management: [{cidr: 192.0.2.10, comment: node}]}}
+        expect: declared ipset
+      - name: hostname in a guest IPSet
+        guest: {ipsets: {management: [{cidr: controller.example, comment: node}]}}
+        expect: not an IP or CIDR
+      - name: invalid guest IPSet name
+        guest: {ipsets: {"bad name": [{cidr: 192.0.2.10, comment: node}]}}
+        expect: invalid name
+      - name: guest IPSet comment with a hash
+        guest: {ipsets: {management: [{cidr: 192.0.2.10, comment: "bad # comment"}]}}
+        expect: comment contains
       - name: unknown guest type
         guest: {type: docker}
         expect: type lxc|qemu
@@ -56,6 +75,17 @@
         proxmox_guest_firewall_nodes: "{{ _nodes }}"
         proxmox_guest_firewall_ipsets: "{{ _base_ipsets }}"
         proxmox_guest_firewall_guests: ["{{ _base_guest }}"]
+
+    - name: Render a guest with its own IPSets
+      ansible.builtin.include_role:
+        name: proxmox_guest_firewall
+      vars:
+        proxmox_guest_firewall_action: preview
+        proxmox_guest_firewall_scope: guests
+        proxmox_guest_firewall_render_only: true
+        proxmox_guest_firewall_fw_dir: /nonexistent-molecule
+        proxmox_guest_firewall_nodes: "{{ _nodes }}"
+        proxmox_guest_firewall_guests: ["{{ _base_guest | combine({'ipsets': _base_ipsets}) }}"]
 
     - name: Run each bad case and record the failure message
       ansible.builtin.include_tasks: bad_case.yml

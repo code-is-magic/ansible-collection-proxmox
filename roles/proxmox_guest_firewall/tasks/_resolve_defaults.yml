@@ -27,6 +27,7 @@
 - name: Resolve declared options over their generated defaults
   ansible.builtin.set_fact:
     proxmox_guest_firewall_action: "{{ proxmox_guest_firewall_action | default(proxmox_guest_firewall_action__default) if proxmox_guest_firewall_action__default is defined else proxmox_guest_firewall_action | default(omit) }}"
+    proxmox_guest_firewall_scope: "{{ proxmox_guest_firewall_scope | default(proxmox_guest_firewall_scope__default) if proxmox_guest_firewall_scope__default is defined else proxmox_guest_firewall_scope | default(omit) }}"
     proxmox_guest_firewall_apply: "{{ proxmox_guest_firewall_apply | default(proxmox_guest_firewall_apply__default) if proxmox_guest_firewall_apply__default is defined else proxmox_guest_firewall_apply | default(omit) }}"
     proxmox_guest_firewall_datacenter_confirm: "{{ proxmox_guest_firewall_datacenter_confirm | default(proxmox_guest_firewall_datacenter_confirm__default) if proxmox_guest_firewall_datacenter_confirm__default is defined else proxmox_guest_firewall_datacenter_confirm | default(omit) }}"
     proxmox_guest_firewall_cluster_options: "{{ proxmox_guest_firewall_cluster_options | default(proxmox_guest_firewall_cluster_options__default) if proxmox_guest_firewall_cluster_options__default is defined else proxmox_guest_firewall_cluster_options | default(omit) }}"
@@ -40,6 +41,7 @@
 - name: Rebind the defaults on a repeat call, ignoring this role's own leftover facts
   ansible.builtin.set_fact:
     proxmox_guest_firewall_action: "{{ proxmox_guest_firewall_action__default if proxmox_guest_firewall_action__default is defined else proxmox_guest_firewall_action | default(omit) }}"
+    proxmox_guest_firewall_scope: "{{ proxmox_guest_firewall_scope__default if proxmox_guest_firewall_scope__default is defined else proxmox_guest_firewall_scope | default(omit) }}"
     proxmox_guest_firewall_apply: "{{ proxmox_guest_firewall_apply__default if proxmox_guest_firewall_apply__default is defined else proxmox_guest_firewall_apply | default(omit) }}"
     proxmox_guest_firewall_datacenter_confirm: "{{ proxmox_guest_firewall_datacenter_confirm__default if proxmox_guest_firewall_datacenter_confirm__default is defined else proxmox_guest_firewall_datacenter_confirm | default(omit) }}"
     proxmox_guest_firewall_cluster_options: "{{ proxmox_guest_firewall_cluster_options__default if proxmox_guest_firewall_cluster_options__default is defined else proxmox_guest_firewall_cluster_options | default(omit) }}"

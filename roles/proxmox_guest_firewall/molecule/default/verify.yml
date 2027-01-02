@@ -43,6 +43,57 @@
       vars:
         _g: "{{ proxmox_guest_firewall_rendered_guests['100'].splitlines() }}"
 
+    - name: Render only the next guest and its own IPSets
+      ansible.builtin.include_role:
+        name: proxmox_guest_firewall
+      vars:
+        proxmox_guest_firewall_action: preview
+        proxmox_guest_firewall_scope: guests
+        proxmox_guest_firewall_render_only: true
+        proxmox_guest_firewall_fw_dir: /nonexistent-molecule
+        proxmox_guest_firewall_nodes: [{name: pve1, address: 192.0.2.10}]
+        proxmox_guest_firewall_cluster_options: {enable: 0, policy_in: DROP}
+        proxmox_guest_firewall_guests:
+          - name: g1
+            vmid: 101
+            node: pve1
+            type: lxc
+            ipsets:
+              proxy: [{cidr: 198.51.100.0/24, comment: proxy}, {cidr: 203.0.113.1}]
+              management: [{cidr: 192.0.2.10, comment: node}]
+            rules:
+              - {dir: in, proto: tcp, dport: "22", source: +management, comment: ssh}
+              - {dir: in, proto: tcp, dport: "8080", source: +proxy, comment: api}
+
+    - name: Guest scope renders only this guest in the right order
+      ansible.builtin.assert:
+        that:
+          - proxmox_guest_firewall_rendered_cluster == ''
+          - proxmox_guest_firewall_rendered_guests.keys() | list == ['101']
+          - "'cluster.fw' not in proxmox_guest_firewall_changes"
+          - _g == _expected
+        quiet: true
+      vars:
+        _g: "{{ proxmox_guest_firewall_rendered_guests['101'].splitlines() }}"
+        _expected:
+          - '# Rendered by roles/proxmox_guest_firewall for g1 (lxc 101). Do not edit by hand.'
+          - '[OPTIONS]'
+          - 'enable: 1'
+          - 'dhcp: 1'
+          - 'policy_in: DROP'
+          - 'policy_out: DROP'
+          - ''
+          - '[IPSET management]'
+          - '192.0.2.10 # node'
+          - ''
+          - '[IPSET proxy]'
+          - '198.51.100.0/24 # proxy'
+          - '203.0.113.1'
+          - ''
+          - '[RULES]'
+          - 'IN ACCEPT -source +management -p tcp -dport 22 -log nolog # ssh'
+          - 'IN ACCEPT -source +proxy -p tcp -dport 8080 -log nolog # api'
+
     # The pmxcfs writer (_write_pmxcfs.yml), run for real against a scratch directory: a new file
     # is WRITTEN, the same content again is UNCHANGED (a second apply reports changed=0), a
     # different content is WRITTEN, and the bytes land exactly, with no newline added by stdin.
@@ -57,7 +108,7 @@
         tasks_from: _write_pmxcfs
       vars:
         _pgf_write_path: "{{ _scratch.path }}/100.fw"
-        _pgf_write_content: "{{ proxmox_guest_firewall_rendered_guests['100'] }}"
+        _pgf_write_content: "{{ proxmox_guest_firewall_rendered_guests['101'] }}"
 
     - name: Record the first write
       ansible.builtin.set_fact:
@@ -69,7 +120,7 @@
         tasks_from: _write_pmxcfs
       vars:
         _pgf_write_path: "{{ _scratch.path }}/100.fw"
-        _pgf_write_content: "{{ proxmox_guest_firewall_rendered_guests['100'] }}"
+        _pgf_write_content: "{{ proxmox_guest_firewall_rendered_guests['101'] }}"
 
     - name: Record the second write
       ansible.builtin.set_fact:

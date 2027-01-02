@@ -4,6 +4,12 @@ Reports, previews or applies the Proxmox VE firewall for a declared set of guest
 `cluster.fw` (options + IPSets) and one `<vmid>.fw` per guest (options + rules). Inputs are data:
 the caller declares the nodes, IPSets and guests (see `meta/argument_specs.yml`).
 
+The default scope, `cluster`, keeps the behaviour below. Set `proxmox_guest_firewall_scope: guests`
+to own only the declared guest files and NIC flags. It never renders, compares or writes
+`cluster.fw`, or switches the datacenter firewall. Apply requires that firewall to be on.
+Each guest may declare `ipsets` as a name mapped to a list of `{cidr, comment}`. Rules may
+refer to its own sets in either scope, and to cluster sets only in `cluster` scope.
+
 ## Actions
 
 | action | does | writes |
@@ -23,7 +29,8 @@ inert, when the switch happens.
 
 ## Gates (all proven by the molecule scenario)
 
-apply without its second key; datacenter `enable` not 1 (rules inert); a DROP/REJECT datacenter
+guests scope with datacenter confirmation or cluster IPSets; a disabled live datacenter firewall
+in guests scope; an invalid guest IPSet name, address or comment; apply without its second key; datacenter `enable` not 1 (rules inert); a DROP/REJECT datacenter
 policy; an IPSet entry that is not an IP/CIDR; a rule with no comment (or a `#` in it); a rule
 naming an undeclared `+ipset`; a DROP-by-default guest with no `in -source +management -dport 22`
 (Ansible lockout); a guest type other than lxc/qemu; a duplicated vmid; and, live, a guest whose
