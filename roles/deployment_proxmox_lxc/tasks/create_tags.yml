@@ -1,9 +1,24 @@
 ---
-# Pure: reads only the declared container.
+# Pure: reads only the declared container and the version of the collection the module comes from.
 #
 # The create call never carries tags (see create.yml), so a new container gets them from a
 # second call. This decides what that call sends: the declared list, or nothing when the list is
-# absent, null or empty. An empty result means the call is not made at all.
+# absent, null or empty. An empty result means the call is not made at all. Through main an absent
+# list has already become the role's default by now (set_vars.yml merges the container's defaults).
 - name: Decide which tags a new container is given after its creation
   ansible.builtin.set_fact:
     deployment_proxmox_lxc__create_tags: "{{ deployment_proxmox_lxc_container.tags | default([], true) }}"
+
+# community.proxmox 2.0.0 sends `cmode=default` in every container update, which Proxmox refuses
+# (2.1.0 drops it, and 1.x has no cmode). With it the second call would fail and leave a
+# container without its tags, so nothing is created. Declare `tags: []` to create with 2.0.0.
+- name: Refuse to create a container whose tags this module release cannot set
+  ansible.builtin.assert:
+    that: >-
+      deployment_proxmox_lxc__create_tags | length == 0
+      or (deployment_proxmox_lxc__module_version | default('', true) | string) != '2.0.0'
+    fail_msg: >-
+      {{ deployment_proxmox_lxc_container.hostname | default('this guest') }}: community.proxmox 2.0.0 cannot set a new
+      container's tags (its update sends cmode=default, which Proxmox refuses). Install 2.1.0 or
+      later, or declare tags: []. Nothing was created.
+    quiet: true

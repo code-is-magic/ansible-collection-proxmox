@@ -76,9 +76,16 @@ is a member of its pool and inherits the pool's roles. That call sends the tags 
 the hostname just created, nothing else. If Proxmox refuses it, the run fails there
 with the container created and not started, and the next run sets the tags as drift.
 
-`deployment_proxmox_lxc_container.tags` may be absent. Then no tags are sent, on
-create or on update, and a guest's live tags are not compared. An empty list sends
-none on create, and on a guest that exists it means "no tags".
+`deployment_proxmox_lxc_container.tags` may be absent: entry point `main` then takes
+the role's default, `[ansible]`, like every other key of the container that has one,
+and sets and compares that. Declare `tags: []` to create a guest without tags: the
+second call is then not made.
+
+The second call is an update by the `community.proxmox` module, so it needs a
+release whose update works. 2.0.0 sends `cmode=default` in every update, which
+Proxmox refuses (2.1.0 mended it; 1.x has no `cmode`). With 2.0.0 and tags to set,
+the role refuses before it creates anything: install 2.1.0 or later, or declare
+`tags: []`. The update of a guest that exists fails with 2.0.0 as it always did.
 
 That the second call passes with a pool-scoped token is read from Proxmox's source
 (a guest's ACL path takes the roles of its pool), not yet tried against a node.
@@ -157,7 +164,7 @@ netif, and runs the filters' stdlib unit tests
 lifecycle cases run the role's decision task files with the read of the guest given
 as a fixture: a match, a wrong type, node and name, a shrink, another storage, a grow,
 a privilege mismatch, a removal without or with a wrong confirmation, and the tags
-a new guest is given (declared, absent, empty, null). Verify also reads `create.yml`
+a new guest is given (declared, the default when none is declared, empty, null). Verify also reads `create.yml`
 and checks that the create call carries no tags and that the call after it sends
 nothing but them, only for a guest this run created. The
 decisions and the resize module have unit tests

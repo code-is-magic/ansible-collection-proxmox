@@ -45,6 +45,15 @@
     storage: "{{ deployment_proxmox_lxc_container.storage }}"
     size_gb: "{{ deployment_proxmox_lxc_container.storage_gb }}"
 
+# Before the create, so that a run that could not set the tags creates nothing.
+- name: Decide which tags the new container is given, and refuse a module that cannot set them
+  # tasks/create_tags.yml is pure computation (no API), so molecule exercises the same file.
+  ansible.builtin.include_tasks: create_tags.yml
+  vars:
+    # None when community.proxmox is not installed: the module is then community.general's own.
+    deployment_proxmox_lxc__module_version: "{{ lookup('community.general.collection_version', 'community.proxmox') }}"
+  when: not deployment_proxmox_lxc__exists
+
 - name: Create LXC container
   when: not deployment_proxmox_lxc__exists
   register: deployment_proxmox_lxc__create
@@ -99,10 +108,6 @@
   ansible.builtin.include_tasks: created.yml
   when: not deployment_proxmox_lxc__exists and not ansible_check_mode
 
-- name: Decide which tags the new container is given
-  # tasks/create_tags.yml is pure computation (no API), so molecule exercises the same file.
-  ansible.builtin.include_tasks: create_tags.yml
-
 # Only what this call needs: the module sends the options a task sets and no others, so nothing
 # but the tags (and the hostname, which the module requires and which is the one just created)
 # is written. It is one config PUT, with no task to wait for, on a guest that is still stopped.
@@ -111,7 +116,7 @@
 - name: Set the tags of the container just created
   when:
     - deployment_proxmox_lxc__create is changed
-    - deployment_proxmox_lxc__create_tags | length > 0
+    - deployment_proxmox_lxc__create_tags | default([]) | length > 0
   community.general.proxmox:
     node: "{{ proxmox.node }}"
     api_host: "{{ proxmox.api_host }}"
@@ -141,7 +146,8 @@
     disk: "{{ omit }}"
     pool: "{{ omit }}"
     unprivileged: "{{ omit }}"
-    # Absent means undeclared: nothing is sent, as drift.yml compares nothing.
+    # main gives an absent list the role's default (set_vars.yml). Without that, absent means
+    # undeclared: nothing is sent, as drift.yml compares nothing.
     tags: "{{ deployment_proxmox_lxc_container.tags | default(omit) }}"
     # From drift.yml: omitted unless an interface drifted, and then each one carries its LIVE
     # hwaddr. The shared anchor's netif has none, and a netN re-PUT without it gets a new MAC.

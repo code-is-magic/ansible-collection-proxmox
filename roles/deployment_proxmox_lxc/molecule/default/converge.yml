@@ -53,6 +53,21 @@
         dest: "{{ lookup('env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/netif.json"
         mode: "0644"
 
+    # The container above declares no tags. set_vars.yml has merged the role's defaults into it,
+    # as main does, so what a new guest is given is the default list and not nothing.
+    - name: Decide the tags of a new guest that declares none
+      ansible.builtin.include_role:
+        name: deployment_proxmox_lxc
+        tasks_from: create_tags.yml
+      vars:
+        deployment_proxmox_lxc__module_version: '2.1.0'
+
+    - name: Save those tags for verify
+      ansible.builtin.copy:
+        content: "{{ deployment_proxmox_lxc__create_tags | to_json }}"
+        dest: "{{ lookup('env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/create_tags.json"
+        mode: "0644"
+
     # THE DRIFT COMPARISON. The proxmox module's own comparison reports every running guest as
     # changed, because PVE returns `tags` as a `;` string and `description` with a trailing
     # newline. Each case below is a shape the live API actually returns against what an
@@ -188,9 +203,15 @@
       - {name: nothing to start, task: start_gate.yml, identity: {state: absent}, expected: 'the declared guest is not there to start'}
       # What the call after a creation sends as tags: the create call itself never carries them.
       - {name: tags for a new guest, task: create_tags.yml, container: {tags: [ansible, docker]}, create_tags: [ansible, docker], expected: ''}
-      - {name: no tags declared, task: create_tags.yml, create_tags: [], expected: ''}
+      # The task alone: through main an absent list is the role's default by now (the first play).
+      - {name: no tags and no default, task: create_tags.yml, create_tags: [], expected: ''}
       - {name: an empty tag list, task: create_tags.yml, container: {tags: []}, create_tags: [], expected: ''}
       - {name: tags declared as null, task: create_tags.yml, container: {tags: null}, create_tags: [], expected: ''}
+      # community.proxmox 2.0.0 cannot update a container, so it cannot set a new one's tags.
+      - {name: tags with a module that cannot set them, task: create_tags.yml, container: {tags: [ansible]}, module_version: '2.0.0', expected: 'community.proxmox 2.0.0 cannot set'}
+      - {name: no tags with that module, task: create_tags.yml, container: {tags: []}, module_version: '2.0.0', create_tags: [], expected: ''}
+      - {name: tags with the mended module, task: create_tags.yml, container: {tags: [ansible]}, module_version: '2.1.0', create_tags: [ansible], expected: ''}
+      - {name: tags without community.proxmox, task: create_tags.yml, container: {tags: [ansible]}, module_version: null, create_tags: [ansible], expected: ''}
   tasks:
     - name: Run each lifecycle case through the role's decision task
       ansible.builtin.include_tasks: lifecycle_case.yml
