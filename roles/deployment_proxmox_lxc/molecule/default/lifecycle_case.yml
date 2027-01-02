@@ -13,6 +13,8 @@
     deployment_proxmox_lxc__disk: {}
     deployment_proxmox_lxc__create: "{{ _lifecycle_case.created | default({}) }}"
     deployment_proxmox_lxc__identity: "{{ _lifecycle_case.identity | default({}) }}"
+    # Never a list: a case that expects tags fails unless the role's task set them in this case.
+    deployment_proxmox_lxc__create_tags: not decided
 
 - name: Run the role's decision task
   block:
@@ -31,5 +33,8 @@
       - (_lifecycle_failure == '') if _lifecycle_case.expected == '' else (_lifecycle_case.expected in _lifecycle_failure)
       - _lifecycle_case.name != 'grow' or (deployment_proxmox_lxc__disk.state == 'grow' and deployment_proxmox_lxc__disk.size == '8G')
       - _lifecycle_case.name != 'same size' or deployment_proxmox_lxc__disk.state == 'same'
-    fail_msg: "{{ _lifecycle_case.name }}: expected '{{ _lifecycle_case.expected }}', got '{{ _lifecycle_failure }}'"
+      - _lifecycle_case.create_tags is not defined or deployment_proxmox_lxc__create_tags == _lifecycle_case.create_tags
+    fail_msg: >-
+      {{ _lifecycle_case.name }}: expected '{{ _lifecycle_case.expected }}', got '{{ _lifecycle_failure }}'
+      (tags after a creation: {{ deployment_proxmox_lxc__create_tags }})
     quiet: true

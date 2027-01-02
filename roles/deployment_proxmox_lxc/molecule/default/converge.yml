@@ -186,6 +186,11 @@
       - {name: taken during the create, task: created.yml, created: {changed: false, msg: 'VM with vmid 101 already exists'}, expected: 'Something else took the vmid'}
       - {name: start the declared guest, task: start_gate.yml, identity: {state: match}, expected: ''}
       - {name: nothing to start, task: start_gate.yml, identity: {state: absent}, expected: 'the declared guest is not there to start'}
+      # What the call after a creation sends as tags: the create call itself never carries them.
+      - {name: tags for a new guest, task: create_tags.yml, container: {tags: [ansible, docker]}, create_tags: [ansible, docker], expected: ''}
+      - {name: no tags declared, task: create_tags.yml, create_tags: [], expected: ''}
+      - {name: an empty tag list, task: create_tags.yml, container: {tags: []}, create_tags: [], expected: ''}
+      - {name: tags declared as null, task: create_tags.yml, container: {tags: null}, create_tags: [], expected: ''}
   tasks:
     - name: Run each lifecycle case through the role's decision task
       ansible.builtin.include_tasks: lifecycle_case.yml
