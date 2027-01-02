@@ -1,0 +1,10 @@
+---
+# Pure: reads only the declared container.
+#
+# The create call never carries tags (see create.yml), so a new container gets them from a
+# second call. This decides what that call sends: the declared list, or nothing when the list is
+# absent, null or empty. An empty result means the call is not made at all. Through main an absent
+# list has already become the role's default by now (set_vars.yml merges the container's defaults).
+- name: Decide which tags a new container is given after its creation
+  ansible.builtin.set_fact:
+    deployment_proxmox_lxc__create_tags: "{{ deployment_proxmox_lxc_container.tags | default([], true) }}"

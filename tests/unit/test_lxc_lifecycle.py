@@ -116,8 +116,11 @@ class CertificateDefaults(unittest.TestCase):
         # "Grow the root volume" is new and leaves it to its own module, whose default verifies
         # (tests/unit/plugins/modules/test_lxc_rootfs_resize.py). The read before the start is new too,
         # and follows this entry point's other calls so that it works wherever the first read did.
+        # The call that sets a new container's tags is the second half of the create, so it takes the
+        # create's setting: a caller whose create works must not fail a moment later on a certificate.
         # The others were there before 1.5.0.
         names = ["Read the VMID and apply the identity gate", "Grow the root volume", "Create LXC container",
+                 "Set the tags of the container just created",
                  "Update container configuration", "Read the VMID again before the start",
                  "Ensure container is {{ deployment_proxmox_lxc__desired_state }}"]
         self.assertEqual(self.settings("create.yml"), dict.fromkeys(names, self.MODULE_DEFAULT))

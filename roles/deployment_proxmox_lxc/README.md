@@ -8,7 +8,9 @@ By default `main` then waits until the guest has an inventory address and answer
 
 1. **Read** who holds the vmid (`proxmox_vm_info`, `config: current`), with no
    filter on node or type, and apply the identity gate below.
-2. **Create** it only if nobody holds the vmid.
+2. **Create** it only if nobody holds the vmid. The create call carries no `tags`:
+   a non-empty declared list is set by a second call right after it, before the
+   guest is started (see "Tags and a token scoped to a pool").
 3. **Compare** the declared config with the live one (`tasks/drift.yml`, using
    the `richard_lynch.proxmox.dpl_lxc_config_drift` filter). Only declared keys are compared,
    so PVE's own additions (`hwaddr`, `type=veth`, `digest`, a mount point owned
@@ -61,6 +63,37 @@ or a stop that already happened.
 A token that is scoped to a pool cannot see a guest outside it. Such a holder reads
 as absent; Proxmox itself then refuses the create, and a removal reports "already
 absent" and touches nothing.
+
+## Tags and a token scoped to a pool
+
+Proxmox checks most options of a new container against the pool named in the create
+call, but its tags against `/vms/<vmid>` alone, and a container that does not exist
+yet is in no pool. A token whose privileges are on `/pool/<pool>` only is therefore
+refused the whole creation (`403 ... (/vms/<vmid>, VM.Config.Options)`) when the call
+carries tags. So the role creates without them and, when the declared list is not
+empty, sets them with one config update straight afterwards: by then the container
+is a member of its pool and inherits the pool's roles. That call sends the tags and
+the hostname just created, nothing else. If Proxmox refuses it, the run fails there
+with the container created and not started, and the next run sets the tags as drift.
+
+`deployment_proxmox_lxc_container.tags` may be absent: entry point `main` then takes
+the role's default, `[ansible]`, like every other key of the container that has one,
+and sets and compares that. Declare `tags: []` to create a guest without tags: the
+second call is then not made.
+
+The second call is an update by the `community.proxmox` module. Release 2.0.0 of
+that collection cannot update a container (it sends `cmode=default`, which Proxmox
+refuses; 2.1.0 mended it, 1.x has no `cmode`), so with it a creation with tags
+fails at the second call, as the update of a guest that exists always did
+(https://github.com/code-is-magic/ansible-collection-proxmox/issues/46).
+
+That a pool-scoped token may set the tags of a container that exists was tried on a
+node on 2 January 2027 (https://github.com/code-is-magic/estate/pull/244): a guest
+made without tags by a token with privileges on its pool only was given two tags by
+the role's update, and the next run changed nothing. That trial ran release 1.5.1,
+so its call was the full update of a running guest, not the call described here
+(tags and hostname alone, before the start); Proxmox checks the tags the same way
+in both (a guest's ACL path takes the roles of its pool).
 
 ## Options added in 1.5.0
 
@@ -135,7 +168,10 @@ netif, and runs the filters' stdlib unit tests
 (`tests/unit/test_lxc_config_drift.py` under the collection root). The
 lifecycle cases run the role's decision task files with the read of the guest given
 as a fixture: a match, a wrong type, node and name, a shrink, another storage, a grow,
-a privilege mismatch, and a removal without or with a wrong confirmation. The
+a privilege mismatch, a removal without or with a wrong confirmation, and the tags
+a new guest is given (declared, the default when none is declared, empty, null). Verify also reads `create.yml`
+and checks that the create call carries no tags and that the call after it sends
+nothing but them, only for a guest this run created. The
 decisions and the resize module have unit tests
 (`tests/unit/test_lxc_lifecycle.py`, `tests/unit/plugins/modules/`). No create,
 resize or removal is tested against a node. The
